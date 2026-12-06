@@ -166,8 +166,6 @@ stage.addEventListener('pointerup', endCmp); stage.addEventListener('pointercanc
 // ---------------------------------------------------------------- WebGL 보정 파이프라인
 const out = $('out');
 const gl = out.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
-// 아이폰 사진은 Display P3 색 공간이라, 지원되면 캔버스도 P3로 맞춰서 색이 바래지 않게 한다
-try { if ('drawingBufferColorSpace' in gl) { gl.drawingBufferColorSpace = 'display-p3'; gl.unpackColorSpace = 'display-p3'; } } catch (e) {}
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 
 // 1단계: 얼굴형 변형. 얼굴 점 주변만 아주 조금씩 당기거나 키운다 (반경 밖은 원본 그대로)
@@ -203,7 +201,7 @@ void main(){
         acc += s*w; wsum += w;
       }
     }
-    vec3 bl = acc/wsum; c = mix(c0, bl, smo*m.r*.8); c += (c0-bl)*.12*smo*m.r;
+    vec3 bl = acc/wsum; c = mix(c0, bl, smo*m.r*.6); c += (c0-bl)*.3*smo*m.r;  // 결은 남기고 얼룩만 고르게
   }
   if (white > 0.) { vec3 b = log(c*2.+1.)/log(3.); float L0 = luma(c); b = mix(vec3(luma(b)), b, 1.08); c = mix(c, b, white*m.r*smoothstep(.04,.25,L0)); }
   c *= pow(2., expo);
@@ -260,7 +258,7 @@ let landmarker = null, stream = null, lastT = -1, lm = null, W = 0, H = 0;
 
 async function startCam(){
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4/3 } } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
   video.srcObject = stream; await video.play();
   out.classList.toggle('mirror', front);
 }
@@ -299,7 +297,7 @@ function smoothLm(prev, cur){
   if (!prev || prev.length !== cur.length) return cur.map(q => ({ x: q.x, y: q.y }));
   const fwN = Math.hypot((cur[234].x-cur[454].x)*W, (cur[234].y-cur[454].y)*H) || 1;
   let move = 0; for (const i of [1, 152, 234, 454, 33, 263]) move += Math.hypot((cur[i].x-prev[i].x)*W, (cur[i].y-prev[i].y)*H);
-  const a = Math.min(1, .25 + .75*Math.min(1, (move/6)/(fwN*.03)));
+  const a = Math.min(1, .55 + .45*Math.min(1, (move/6)/(fwN*.02)));
   return cur.map((q, i) => ({ x: prev[i].x + (q.x-prev[i].x)*a, y: prev[i].y + (q.y-prev[i].y)*a }));
 }
 
@@ -312,17 +310,17 @@ function shapeOps(){
   const inward = i => { const p = P(i); const t = (p[0]-top[0])*ux + (p[1]-top[1])*uy; let dx = top[0]+ux*t-p[0], dy = top[1]+uy*t-p[1]; const d = Math.hypot(dx, dy) || 1; return [dx/d, dy/d]; };
   const tr = [];
   const pull = (ids, amt, r, down = 0) => { if (!amt) return; for (const i of ids) { const p = P(i), [ix, iy] = inward(i); let dx = ix + ux*down, dy = iy + uy*down; const d = Math.hypot(dx, dy); tr.push([p[0], p[1], dx/d*amt*fw, dy/d*amt*fw, r*fw]); } };
-  pull([93, 132, 58, 323, 361, 288], ease('contour')*.03, .22);        // 얼굴 윤곽: 옆 라인 전체
-  pull([116, 123, 345, 352], ease('cheek')*.026, .15);                 // 광대: 눈 아래 옆쪽
-  pull([172, 136, 150, 397, 365, 379], ease('jaw')*.03, .16, .35);     // 턱선: 턱 각을 깎아 V라인
-  const c = (v('chin')-50)/50, ca = Math.sign(c)*Math.pow(Math.abs(c), 1.4)*.03*S;  // 턱 길이: 왼쪽 짧게, 오른쪽 길게
+  pull([93, 132, 58, 323, 361, 288], ease('contour')*.022, .22);        // 얼굴 윤곽: 옆 라인 전체
+  pull([116, 123, 345, 352], ease('cheek')*.018, .15);                 // 광대: 눈 아래 옆쪽
+  pull([172, 136, 150, 397, 365, 379], ease('jaw')*.022, .16, .35);     // 턱선: 턱 각을 깎아 V라인
+  const c = (v('chin')-50)/50, ca = Math.sign(c)*Math.pow(Math.abs(c), 1.4)*.022*S;  // 턱 길이: 왼쪽 짧게, 오른쪽 길게
   if (ca) for (const [i, r] of [[152, .17], [148, .12], [377, .12]]) { const p = P(i); tr.push([p[0], p[1], ux*ca*fw, uy*ca*fw, r*fw]); }
-  pull([64, 294], ease('noseW')*.018, .065);                            // 콧볼
+  pull([64, 294], ease('noseW')*.014, .065);                            // 콧볼
   const eyeW = Math.hypot(P(33)[0]-P(133)[0], P(33)[1]-P(133)[1]);
   const mid = (i, j) => [(P(i)[0]+P(j)[0])/2, (P(i)[1]+P(j)[1])/2];
   const zm = [];
   const ea = ease('eye')*.14; if (ea) { const L = mid(33, 133), R2 = mid(362, 263); zm.push([L[0], L[1], eyeW*1.05, ea], [R2[0], R2[1], eyeW*1.05, ea]); }
-  const na = ease('nose')*.12; if (na) { const t = P(1), b2 = P(168); zm.push([t[0]*.65+b2[0]*.35, t[1]*.65+b2[1]*.35, fw*.17, -na]); }
+  const na = ease('nose')*.09; if (na) { const t = P(1), b2 = P(168); zm.push([t[0]*.65+b2[0]*.35, t[1]*.65+b2[1]*.35, fw*.17, -na]); }
   return { tr, zm };
 }
 function frame(){
@@ -416,7 +414,7 @@ $('pick').onchange = async () => {
     const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode();
     let w = img.naturalWidth, h = img.naturalHeight;
     const cap = 16e6; if (w*h > cap) { const k = Math.sqrt(cap/(w*h)); w = Math.round(w*k); h = Math.round(h*k); }  // 사파리 캔버스 한도
-    const full = document.createElement('canvas'); full.width = w; full.height = h; const ctx2 = (c) => { try { return c.getContext('2d', { colorSpace: 'display-p3' }) || c.getContext('2d'); } catch (e) { return c.getContext('2d'); } };
+    const full = document.createElement('canvas'); full.width = w; full.height = h; const ctx2 = c => c.getContext('2d');
     ctx2(full).drawImage(img, 0, 0, w, h);
     URL.revokeObjectURL(url);
     let photoLm = null;
