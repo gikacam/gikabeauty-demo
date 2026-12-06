@@ -19,6 +19,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 #face{top:12px;left:14px;color:var(--y);display:none}
 #cmp{top:12px;left:50%;transform:translateX(-50%);display:none}
 #hint{bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:#ddd;white-space:nowrap}
+#hd{top:10px;right:52px;border:0;color:#fff;font:700 12px/1 inherit;padding:9px 11px}#hd.on{color:#000;background:var(--y)}
+#busy{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:12;font-size:15px}
 #info{top:10px;right:12px;width:32px;height:32px;padding:0;border:0;color:#fff;font:600 15px/32px serif;text-align:center}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .22s}
 #start{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;text-align:center;padding:24px;background:#000;z-index:5}
@@ -62,6 +64,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
     <div id="cmp" class="pill">원본</div>
     <div id="hint" class="pill">화면을 누르고 있으면 원본</div>
     <button id="info" class="pill" aria-label="오픈소스 라이선스">i</button>
+    <button id="hd" class="pill on" aria-pressed="true">원본 화질</button>
     <div id="start">
       <h1>GikaBeauty</h1>
       <p>얼굴이 화면에 들어오면 바로 보정돼요. 아래에서 항목별로 세기를 조절할 수 있어요.</p>
@@ -88,6 +91,8 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 </div>
 <div id="lic"><div><b>오픈소스 라이선스</b>MediaPipe Face Landmarker<br>Copyright Google LLC<br>Apache License 2.0<br><br>보정 셰이더는 GikaCam 데모용으로 새로 작성했어요.</div></div>
 <div id="toast"></div>
+<div id="busy">아이폰 원본 사진에 보정 넣는 중…</div>
+<input id="pick" type="file" accept="image/*" capture="user" hidden>
 
 <script type="module">
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
@@ -153,13 +158,15 @@ function toast(msg){ const t = $('toast'); t.textContent = msg; t.style.opacity 
 selectTab(true);
 
 const stage = $('stage');
-stage.addEventListener('pointerdown', e => { if (e.target.closest('#info,#start')) return; comparing = true; $('cmp').style.display = 'block'; });
+stage.addEventListener('pointerdown', e => { if (e.target.closest('#info,#start,#hd')) return; comparing = true; $('cmp').style.display = 'block'; });
 const endCmp = () => { comparing = false; $('cmp').style.display = 'none'; };
 stage.addEventListener('pointerup', endCmp); stage.addEventListener('pointercancel', endCmp); stage.addEventListener('pointerleave', endCmp);
 
 // ---------------------------------------------------------------- WebGL 보정 파이프라인
 const out = $('out');
 const gl = out.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
+// 아이폰 사진은 Display P3 색 공간이라, 지원되면 캔버스도 P3로 맞춰서 색이 바래지 않게 한다
+try { if ('drawingBufferColorSpace' in gl) { gl.drawingBufferColorSpace = 'display-p3'; gl.unpackColorSpace = 'display-p3'; } } catch (e) {}
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 
 // 1단계: 얼굴형 변형. 얼굴 점 주변만 아주 조금씩 당기거나 키운다 (반경 밖은 원본 그대로)
@@ -252,17 +259,19 @@ let landmarker = null, stream = null, lastT = -1, lm = null, W = 0, H = 0;
 
 async function startCam(){
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1920 }, height: { ideal: 1440 }, aspectRatio: { ideal: 4/3 } } });
   video.srcObject = stream; await video.play();
   out.classList.toggle('mirror', front);
 }
 async function loadModel(){
   const { FaceLandmarker, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
   const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
-  const opts = d => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: 'VIDEO', numFaces: 1 });
-  try { landmarker = await FaceLandmarker.createFromOptions(files, opts('GPU')); }
-  catch (e) { landmarker = await FaceLandmarker.createFromOptions(files, opts('CPU')); }
+  const opts = (d, mode) => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: mode, numFaces: 1 });
+  const make = async mode => { try { return await FaceLandmarker.createFromOptions(files, opts('GPU', mode)); } catch (e) { return await FaceLandmarker.createFromOptions(files, opts('CPU', mode)); } };
+  landmarker = await make('VIDEO');
+  stillMaker = () => stillLm || (stillLm = make('IMAGE'));  // 사진용은 필요할 때 한 번만 만든다
 }
+let stillLm = null, stillMaker = null, busy = false;
 
 $('go').onclick = async () => {
   $('go').disabled = true;
@@ -307,15 +316,18 @@ function shapeOps(){
 }
 function frame(){
   requestAnimationFrame(frame);
-  if (video.readyState < 2) return;
-  const vw = video.videoWidth, vh = video.videoHeight;
-  if (vw !== W || vh !== H) { W = vw; H = vh; out.width = W; out.height = H; mc.width = Math.round(W/4); mc.height = Math.round(H/4); sizeFB(W, H); }
+  if (busy || video.readyState < 2) return;
   if (landmarker && video.currentTime !== lastT) {
     lastT = video.currentTime;
     try { const r = landmarker.detectForVideo(video, performance.now()); lm = r.faceLandmarks && r.faceLandmarks[0] || null; } catch (e) {}
   }
-  const face = !!lm && !comparing;
   $('face').style.display = lm ? 'block' : 'none';
+  draw(video, video.videoWidth, video.videoHeight, !!lm && !comparing);
+}
+
+// 한 장(영상 프레임이든 아이폰 원본 사진이든)에 보정을 넣어 캔버스에 그린다
+function draw(src, sw, sh, face){
+  if (sw !== W || sh !== H) { W = sw; H = sh; out.width = W; out.height = H; mc.width = Math.round(W/4); mc.height = Math.round(H/4); sizeFB(W, H); }
 
   // 얼굴형 변형 목록 만들기 (얼굴 폭 fw 기준이라 멀리 있든 가까이 있든 같은 비율)
   const ops = face ? shapeOps() : { tr: [], zm: [] };
@@ -333,7 +345,7 @@ function frame(){
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.useProgram(warpP.p);
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, vidTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   const u = warpP.u;
   gl.uniform1i(u.img, 0); gl.uniform2f(u.res, W, H);
   gl.uniform4fv(u.tr, trA); gl.uniform1fv(u.trR, trR); gl.uniform4fv(u.zm, zmA);
@@ -359,15 +371,51 @@ function frame(){
 
 // ---------------------------------------------------------------- 촬영
 let shotBlob = null;
+let hq = store.get('hq') !== '0';
+const hdBtn = $('hd');
+const syncHd = () => { hdBtn.classList.toggle('on', hq); hdBtn.setAttribute('aria-pressed', hq); };
+syncHd();
+hdBtn.onclick = e => { e.stopPropagation(); hq = !hq; store.set('hq', hq ? '1' : '0'); syncHd(); toast(hq ? '아이폰 기본 카메라로 찍고 보정을 넣어요' : '미리보기 화면 그대로 찍어요 (빠르지만 화질 낮음)'); };
+hdBtn.addEventListener('pointerdown', e => e.stopPropagation());
+
+function showShot(b){
+  if (!b) { toast('사진을 만들지 못했어요'); return; }
+  shotBlob = b;
+  const img = $('shotImg'); if (img.src) URL.revokeObjectURL(img.src);
+  img.src = URL.createObjectURL(b); $('shot').style.display = 'flex';
+}
 $('shut').onclick = () => {
+  if (hq) { $('pick').setAttribute('capture', front ? 'user' : 'environment'); $('pick').value = ''; $('pick').click(); return; }
   if (!W) return;
   $('flash').style.opacity = .8; setTimeout(() => $('flash').style.opacity = 0, 30);
-  out.toBlob(b => {
-    if (!b) { toast('사진을 만들지 못했어요'); return; }
-    shotBlob = b;
-    const img = $('shotImg'); if (img.src) URL.revokeObjectURL(img.src);
-    img.src = URL.createObjectURL(b); $('shot').style.display = 'flex';
-  }, 'image/jpeg', .95);
+  out.toBlob(showShot, 'image/jpeg', .95);
+};
+
+// 원본 화질: 아이폰 기본 카메라가 찍은 사진(딥퓨전·스마트 HDR 처리된 원본)에 같은 보정을 원본 해상도 그대로 넣는다
+$('pick').onchange = async () => {
+  const file = $('pick').files && $('pick').files[0]; if (!file) return;
+  $('busy').style.display = 'flex'; busy = true;
+  const keepLm = lm;
+  try {
+    const url = URL.createObjectURL(file); const img = new Image(); img.src = url; await img.decode();
+    let w = img.naturalWidth, h = img.naturalHeight;
+    const cap = 16e6; if (w*h > cap) { const k = Math.sqrt(cap/(w*h)); w = Math.round(w*k); h = Math.round(h*k); }  // 사파리 캔버스 한도
+    const full = document.createElement('canvas'); full.width = w; full.height = h; const ctx2 = (c) => { try { return c.getContext('2d', { colorSpace: 'display-p3' }) || c.getContext('2d'); } catch (e) { return c.getContext('2d'); } };
+    ctx2(full).drawImage(img, 0, 0, w, h);
+    URL.revokeObjectURL(url);
+    let photoLm = null;
+    if (stillMaker) {
+      const k = Math.min(1, 1280/Math.max(w, h)); const small = document.createElement('canvas'); small.width = Math.round(w*k); small.height = Math.round(h*k);
+      ctx2(small).drawImage(full, 0, 0, small.width, small.height);
+      const r = (await stillMaker()).detect(small); photoLm = r.faceLandmarks && r.faceLandmarks[0] || null;
+    }
+    lm = photoLm; out.classList.remove('mirror');
+    draw(full, w, h, !!photoLm);
+    const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .97));
+    showShot(blob);
+    if (!photoLm) toast('사진에서 얼굴을 못 찾아서 색 보정만 넣었어요');
+  } catch (e) { toast('사진을 불러오지 못했어요'); }
+  lm = keepLm; out.classList.toggle('mirror', front); busy = false; $('busy').style.display = 'none';
 };
 $('close').onclick = () => { $('shot').style.display = 'none'; };
 $('save').onclick = async () => {
