@@ -117,6 +117,7 @@ let faceTab = true, sel = ITEMS[0], comparing = false;
 
 // ---------------------------------------------------------------- 패널 UI
 function v(k){ if (comparing) return ITEMS.find(i => i.k === k).n; return vals[k]; }
+const ease = k => Math.pow(v(k)/100, 1.4);  // 낮은 값은 은은하게, 끝으로 갈수록 세게
 function renderChips(){
   $('chips').innerHTML = ITEMS.filter(i => !!i.f === faceTab).map(i =>
     `<button class="chip${i === sel ? ' on' : ''}" data-k="${i.k}">${vals[i.k] !== i.n ? '• ' : ''}${i.l}</button>`).join('');
@@ -177,7 +178,7 @@ uniform sampler2D img; uniform sampler2D mask; uniform vec2 res; uniform float r
 uniform float smo, white, lip, blush, expo, con, sat, temp, tint;
 uniform vec2 chL, chR; uniform float chRad;
 vec3 at(vec2 q){ return texture2D(img, vec2(q.x, 1.-q.y)).rgb; }
-vec2 msk(vec2 q){ vec2 o = vec2(4.)/res*rad; return (texture2D(mask,q).rg*2. + texture2D(mask,q+vec2(o.x,0.)).rg + texture2D(mask,q-vec2(o.x,0.)).rg + texture2D(mask,q+vec2(0.,o.y)).rg + texture2D(mask,q-vec2(0.,o.y)).rg)/6.; }
+vec2 msk(vec2 q){ vec2 o = vec2(7.)/res*rad; return (texture2D(mask,q).rg*2. + texture2D(mask,q+vec2(o.x,0.)).rg + texture2D(mask,q-vec2(o.x,0.)).rg + texture2D(mask,q+vec2(0.,o.y)).rg + texture2D(mask,q-vec2(0.,o.y)).rg)/6.; }
 float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
 void main(){
   vec3 c0 = at(uv); vec3 c = c0; vec2 m = msk(uv);
@@ -192,18 +193,18 @@ void main(){
         acc += s*w; wsum += w;
       }
     }
-    c = mix(c0, acc/wsum, smo*m.r*.92);
+    vec3 bl = acc/wsum; c = mix(c0, bl, smo*m.r*.8); c += (c0-bl)*.12*smo*m.r;
   }
-  if (white > 0.) { vec3 b = log(c*3.+1.)/log(4.); c = mix(c, b, white*(.25 + .75*m.r)); }
-  if (lip > 0. && m.g > .01) { float L = luma(c); vec3 tone = vec3(.86,.18,.32)*(.35+L*1.1); c = mix(c, tone, lip*m.g*.55); }
+  if (white > 0.) { vec3 b = log(c*2.+1.)/log(3.); float L0 = luma(c); b = mix(vec3(luma(b)), b, 1.08); c = mix(c, b, white*(.45 + .55*m.r)*smoothstep(.04,.25,L0)); }
+  if (lip > 0. && m.g > .01) { vec3 lc = vec3(.80,.30,.37); float L = luma(c); vec3 tone = clamp(lc*(L/luma(lc)), 0., 1.); c = mix(c, tone, lip*m.g*.45); }
   if (blush > 0.) {
     float w = max(1.-smoothstep(0., chRad, distance(uv*res, chL)), 1.-smoothstep(0., chRad, distance(uv*res, chR)));
-    c = mix(c, 1.-(1.-c)*(1.-vec3(.95,.45,.5)*.55), blush*w*.6);
+    w = w*w*(3.-2.*w); c = mix(c, c*vec3(1.,.86,.86) + vec3(.06,.0,.01), blush*w*.45);
   }
   c *= pow(2., expo);
   c = (c-.5)*con + .5;
   c = mix(vec3(luma(c)), c, sat);
-  c += vec3(temp*.07, tint*.05, -temp*.07);
+  c += vec3(temp*.05, tint*.035, -temp*.05);
   gl_FragColor = vec4(clamp(c,0.,1.), 1.);
 }`;
 
@@ -295,21 +296,30 @@ function frame(){
   }
   const face = !!lm && !comparing;
   $('face').style.display = lm ? 'block' : 'none';
-  drawMask(face ? lm : null);
 
   // 얼굴 크기에 맞춘 값들
   let fw = W*.3, eyeL = [-1e4,-1e4], eyeR = [-1e4,-1e4], eyeRad = 1, sc = new Array(12).fill(-1e4), st = sc.slice(), chL = [-1e4,-1e4], chR = chL;
   if (lm) {
     const a = P(234), b = P(454); fw = Math.hypot(a[0]-b[0], a[1]-b[1]);
     const mid = (i, j) => { const p = P(i), q = P(j); return [(p[0]+q[0])/2, (p[1]+q[1])/2]; };
-    eyeL = mid(33, 133); eyeR = mid(362, 263); eyeRad = fw*.13;
-    const nose = P(1), chin = P(152), slim = v('thin')/100*.04*fw;
+    eyeL = mid(33, 133); eyeR = mid(362, 263); eyeRad = fw*.16;
+    const nose = P(1), chin = P(152), slim = ease('thin')*.028*fw;
     [132, 58, 172, 361, 288, 397].forEach((i, n) => {
-      const p = P(i); const dx = nose[0]-p[0], dy = (chin[1]*.3 + nose[1]*.7)-p[1]; const d = Math.hypot(dx, dy) || 1;
+      const p = P(i); const dx = nose[0]-p[0], dy = (nose[1]-p[1])*.25; const d = Math.hypot(dx, dy) || 1;
       sc[n*2] = p[0]; sc[n*2+1] = p[1]; st[n*2] = p[0] + dx/d*slim; st[n*2+1] = p[1] + dy/d*slim;
     });
-    chL = P(205); chR = P(425);
+    const mx2 = (i, j, t) => { const p = P(i), q = P(j); return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t]; }; chL = mx2(50, 117, .3); chR = mx2(280, 346, .3);
   }
+  // 얼굴 축소로 움직인 위치에 맞춰 마스크·볼터치 위치도 같이 옮긴다
+  let lmW = lm;
+  if (face && lm) {
+    const r2 = (fw*.45)**2, moves = [];
+    for (let n = 0; n < 6; n++) moves.push([sc[n*2], sc[n*2+1], st[n*2]-sc[n*2], st[n*2+1]-sc[n*2+1]]);
+    const fwd = (x, y) => { for (const [cx, cy, mx, my] of moves) { const w = Math.max(0, 1 - ((x-cx)**2 + (y-cy)**2)/r2); x += w*w*mx; y += w*w*my; } return [x, y]; };
+    lmW = lm.map(q => { const [x, y] = fwd(q.x*W, q.y*H); return { x: x/W, y: y/H }; });
+    chL = fwd(chL[0], chL[1]); chR = fwd(chR[0], chR[1]);
+  }
+  drawMask(face ? lmW : null);
 
   // 1단계 → 프레임버퍼
   gl.viewport(0, 0, W, H);
@@ -320,8 +330,8 @@ function frame(){
   const u = warpP.u;
   gl.uniform1i(u.img, 0); gl.uniform2f(u.res, W, H);
   gl.uniform2fv(u.eyeL, eyeL); gl.uniform2fv(u.eyeR, eyeR); gl.uniform1f(u.eyeRad, eyeRad);
-  gl.uniform1f(u.eyeAmt, face ? v('eye')/100*.28 : 0);
-  gl.uniform2fv(u.sc, sc); gl.uniform2fv(u.st, face ? st : sc); gl.uniform1f(u.slimRad, fw*.4);
+  gl.uniform1f(u.eyeAmt, face ? ease('eye')*.13 : 0);
+  gl.uniform2fv(u.sc, sc); gl.uniform2fv(u.st, face ? st : sc); gl.uniform1f(u.slimRad, fw*.45);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   // 2단계 → 화면
@@ -332,14 +342,14 @@ function frame(){
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc); gl.uniform1i(k.mask, 1);
   gl.uniform2f(k.res, W, H); gl.uniform1f(k.rad, Math.max(1.5, fw/90));
-  gl.uniform1f(k.smo, face ? v('smooth')/100 : 0);
-  gl.uniform1f(k.white, v('white')/100*.8);
-  gl.uniform1f(k.lip, face ? v('lip')/100 : 0);
-  gl.uniform1f(k.blush, face ? v('blush')/100 : 0);
-  gl.uniform2fv(k.chL, chL); gl.uniform2fv(k.chR, chR); gl.uniform1f(k.chRad, fw*.17);
-  gl.uniform1f(k.expo, (v('exposure')-50)/50*.7);
-  gl.uniform1f(k.con, 1 + (v('contrast')-50)/50*.4);
-  gl.uniform1f(k.sat, 1 + (v('saturation')-50)/50*.8);
+  gl.uniform1f(k.smo, face ? Math.pow(v('smooth')/100, .8) : 0);
+  gl.uniform1f(k.white, ease('white')*.5);
+  gl.uniform1f(k.lip, face ? ease('lip') : 0);
+  gl.uniform1f(k.blush, face ? ease('blush') : 0);
+  gl.uniform2fv(k.chL, chL); gl.uniform2fv(k.chR, chR); gl.uniform1f(k.chRad, fw*.2);
+  gl.uniform1f(k.expo, (v('exposure')-50)/50*.5);
+  gl.uniform1f(k.con, 1 + (v('contrast')-50)/50*.3);
+  gl.uniform1f(k.sat, 1 + (v('saturation')-50)/50*.5);
   gl.uniform1f(k.temp, (v('warmth')-50)/50);
   gl.uniform1f(k.tint, (v('tint')-50)/50);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
