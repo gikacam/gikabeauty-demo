@@ -93,14 +93,17 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
 const MODEL = 'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task';
 
-// ---------------------------------------------------------------- 보정 항목 (안드로이드·iOS 데모와 같음)
+// ---------------------------------------------------------------- 보정 항목 (얼굴형은 얼굴 안쪽만 움직이고, 배경·화질은 그대로)
 const ITEMS = [
-  {k:'smooth', l:'피부 매끈', f:1, n:0, d:60},
-  {k:'white', l:'미백', f:1, n:0, d:35},
-  {k:'thin', l:'얼굴 축소', f:1, n:0, d:30},
-  {k:'eye', l:'눈 확대', f:1, n:0, d:25},
-  {k:'lip', l:'립', f:1, n:0, d:0},
-  {k:'blush', l:'블러셔', f:1, n:0, d:0},
+  {k:'smooth', l:'피부 매끈', f:1, n:0, d:25},
+  {k:'white', l:'피부 톤', f:1, n:0, d:0},
+  {k:'contour', l:'얼굴 윤곽', f:1, n:0, d:15},
+  {k:'cheek', l:'광대', f:1, n:0, d:0},
+  {k:'jaw', l:'턱선', f:1, n:0, d:15},
+  {k:'chin', l:'턱 길이', f:1, n:50, d:50},
+  {k:'eye', l:'눈 크기', f:1, n:0, d:10},
+  {k:'nose', l:'코 크기', f:1, n:0, d:0},
+  {k:'noseW', l:'콧볼', f:1, n:0, d:10},
   {k:'exposure', l:'밝기', f:0, n:50, d:50},
   {k:'contrast', l:'대비', f:0, n:50, d:50},
   {k:'saturation', l:'채도', f:0, n:50, d:50},
@@ -110,6 +113,7 @@ const ITEMS = [
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem('gk_'+k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem('gk_'+k, v); } catch(e){} } };
+if (store.get('ver') !== '3') { for (const it of ITEMS) try { localStorage.removeItem('gk_'+it.k); } catch(e){} store.set('ver', '3'); }  // 항목이 바뀌면 예전 값은 버린다
 const vals = {};
 for (const it of ITEMS) { const s = store.get(it.k); vals[it.k] = s === null ? it.d : +s; }
 let front = store.get('front') !== '0';
@@ -158,25 +162,23 @@ const out = $('out');
 const gl = out.getContext('webgl', { preserveDrawingBuffer: true, premultipliedAlpha: false });
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x*.5+.5, .5-p.y*.5); gl_Position = vec4(p,0.,1.); }`;
 
-// 1단계: 얼굴형 변형 (얼굴 축소, 눈 확대)
+// 1단계: 얼굴형 변형. 얼굴 점 주변만 아주 조금씩 당기거나 키운다 (반경 밖은 원본 그대로)
+const NT = 24;
 const FS_WARP = `precision highp float; varying vec2 uv;
 uniform sampler2D img; uniform vec2 res;
-uniform vec2 eyeL, eyeR; uniform float eyeRad, eyeAmt;
-uniform vec2 sc[6]; uniform vec2 st[6]; uniform float slimRad;
-vec2 zoom(vec2 p, vec2 c, float r, float a){ float d = distance(p,c); if (d < r && a > 0.) { float t = d/r; p = c + (p-c)*(1. - a*(1.-t*t)); } return p; }
-vec2 push(vec2 p, vec2 c, vec2 t, float r){ float w = max(0., 1. - dot(p-c,p-c)/(r*r)); return p - w*w*(t-c); }
+uniform vec4 tr[${NT}]; uniform float trR[${NT}]; uniform vec4 zm[3];
+vec2 zoom(vec2 p, vec4 z){ float d = distance(p, z.xy); if (d < z.z && z.w != 0.) { float t = d/z.z; p = z.xy + (p-z.xy)*(1. - z.w*(1.-t*t)*(1.-t*t)); } return p; }
 void main(){
   vec2 p = uv*res;
-  for (int i = 0; i < 6; i++) p = push(p, sc[i], st[i], slimRad);
-  p = zoom(p, eyeL, eyeRad, eyeAmt); p = zoom(p, eyeR, eyeRad, eyeAmt);
+  for (int i = 0; i < ${NT}; i++) { float r = trR[i]; if (r > 0.) { float w = max(0., 1. - dot(p-tr[i].xy, p-tr[i].xy)/(r*r)); p -= w*w*tr[i].zw; } }
+  for (int i = 0; i < 3; i++) p = zoom(p, zm[i]);
   gl_FragColor = texture2D(img, clamp(p/res, 0., 1.));
 }`;
 
-// 2단계: 피부 매끈·미백·립·블러셔 (얼굴 영역만) + 전체 색 보정
+// 2단계: 피부 매끈·피부 톤 (피부 영역만) + 보정 탭 색 조절
 const FS_LOOK = `precision highp float; varying vec2 uv;
 uniform sampler2D img; uniform sampler2D mask; uniform vec2 res; uniform float rad;
-uniform float smo, white, lip, blush, expo, con, sat, temp, tint;
-uniform vec2 chL, chR; uniform float chRad;
+uniform float smo, white, expo, con, sat, temp, tint;
 vec3 at(vec2 q){ return texture2D(img, vec2(q.x, 1.-q.y)).rgb; }
 vec2 msk(vec2 q){ vec2 o = vec2(7.)/res*rad; return (texture2D(mask,q).rg*2. + texture2D(mask,q+vec2(o.x,0.)).rg + texture2D(mask,q-vec2(o.x,0.)).rg + texture2D(mask,q+vec2(0.,o.y)).rg + texture2D(mask,q-vec2(0.,o.y)).rg)/6.; }
 float luma(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
@@ -195,12 +197,7 @@ void main(){
     }
     vec3 bl = acc/wsum; c = mix(c0, bl, smo*m.r*.8); c += (c0-bl)*.12*smo*m.r;
   }
-  if (white > 0.) { vec3 b = log(c*2.+1.)/log(3.); float L0 = luma(c); b = mix(vec3(luma(b)), b, 1.08); c = mix(c, b, white*(.45 + .55*m.r)*smoothstep(.04,.25,L0)); }
-  if (lip > 0. && m.g > .01) { vec3 lc = vec3(.80,.30,.37); float L = luma(c); vec3 tone = clamp(lc*(L/luma(lc)), 0., 1.); c = mix(c, tone, lip*m.g*.45); }
-  if (blush > 0.) {
-    float w = max(1.-smoothstep(0., chRad, distance(uv*res, chL)), 1.-smoothstep(0., chRad, distance(uv*res, chR)));
-    w = w*w*(3.-2.*w); c = mix(c, c*vec3(1.,.86,.86) + vec3(.06,.0,.01), blush*w*.45);
-  }
+  if (white > 0.) { vec3 b = log(c*2.+1.)/log(3.); float L0 = luma(c); b = mix(vec3(luma(b)), b, 1.08); c = mix(c, b, white*m.r*smoothstep(.04,.25,L0)); }
   c *= pow(2., expo);
   c = (c-.5)*con + .5;
   c = mix(vec3(luma(c)), c, sat);
@@ -232,7 +229,7 @@ function sizeFB(w, h){
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 }
 
-// ---------------------------------------------------------------- 얼굴 마스크 (빨강 = 피부, 초록 = 입술)
+// ---------------------------------------------------------------- 피부 마스크 (빨강 = 피부. 눈·눈썹·입술은 빼서 선명하게 둔다)
 const OVAL = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152,148,176,149,150,136,172,58,132,93,234,127,162,21,54,103,67,109];
 const LIPS_O = [61,185,40,39,37,0,267,269,270,409,291,375,321,405,314,17,84,181,91,146];
 const LIPS_I = [78,191,80,81,82,13,312,311,310,415,308,324,318,402,317,14,87,178,88,95];
@@ -246,7 +243,7 @@ function drawMask(lm){
   if (!lm) return;
   poly(lm, OVAL, '#f00');
   for (const e of [EYE_A, EYE_B, BROW_A, BROW_B]) poly(lm, e, '#000');
-  poly(lm, LIPS_O, '#0f0'); poly(lm, LIPS_I, '#000');
+  poly(lm, LIPS_O, '#000');
 }
 
 // ---------------------------------------------------------------- 카메라 + 얼굴 찾기
@@ -285,6 +282,29 @@ $('go').onclick = async () => {
 $('flip').onclick = async () => { front = !front; store.set('front', front ? '1' : '0'); lm = null; try { await startCam(); } catch (e) { toast('카메라를 바꾸지 못했어요'); } };
 
 function P(i){ return [lm[i].x*W, lm[i].y*H]; }
+
+// 항목별 얼굴형 변형. 각 항목은 얼굴 점 몇 개를 얼굴 중심선 쪽으로 살짝 당긴다.
+// [x, y, 당기는 x, 당기는 y, 반경]  /  눈·코는 [x, y, 반경, 배율]
+function shapeOps(){
+  const fw = Math.hypot(P(234)[0]-P(454)[0], P(234)[1]-P(454)[1]);
+  const top = P(168), bot = P(152);
+  let ux = bot[0]-top[0], uy = bot[1]-top[1]; const ul = Math.hypot(ux, uy) || 1; ux /= ul; uy /= ul;  // 얼굴 세로축
+  const inward = i => { const p = P(i); const t = (p[0]-top[0])*ux + (p[1]-top[1])*uy; let dx = top[0]+ux*t-p[0], dy = top[1]+uy*t-p[1]; const d = Math.hypot(dx, dy) || 1; return [dx/d, dy/d]; };
+  const tr = [];
+  const pull = (ids, amt, r, down = 0) => { if (!amt) return; for (const i of ids) { const p = P(i), [ix, iy] = inward(i); let dx = ix + ux*down, dy = iy + uy*down; const d = Math.hypot(dx, dy); tr.push([p[0], p[1], dx/d*amt*fw, dy/d*amt*fw, r*fw]); } };
+  pull([93, 132, 58, 323, 361, 288], ease('contour')*.03, .22);        // 얼굴 윤곽: 옆 라인 전체
+  pull([116, 123, 345, 352], ease('cheek')*.026, .15);                 // 광대: 눈 아래 옆쪽
+  pull([172, 136, 150, 397, 365, 379], ease('jaw')*.03, .16, .35);     // 턱선: 턱 각을 깎아 V라인
+  const c = (v('chin')-50)/50, ca = Math.sign(c)*Math.pow(Math.abs(c), 1.4)*.03;  // 턱 길이: 왼쪽 짧게, 오른쪽 길게
+  if (ca) for (const [i, r] of [[152, .17], [148, .12], [377, .12]]) { const p = P(i); tr.push([p[0], p[1], ux*ca*fw, uy*ca*fw, r*fw]); }
+  pull([64, 294], ease('noseW')*.018, .065);                            // 콧볼
+  const eyeW = Math.hypot(P(33)[0]-P(133)[0], P(33)[1]-P(133)[1]);
+  const mid = (i, j) => [(P(i)[0]+P(j)[0])/2, (P(i)[1]+P(j)[1])/2];
+  const zm = [];
+  const ea = ease('eye')*.14; if (ea) { const L = mid(33, 133), R2 = mid(362, 263); zm.push([L[0], L[1], eyeW*1.05, ea], [R2[0], R2[1], eyeW*1.05, ea]); }
+  const na = ease('nose')*.12; if (na) { const t = P(1), b2 = P(168); zm.push([t[0]*.65+b2[0]*.35, t[1]*.65+b2[1]*.35, fw*.17, -na]); }
+  return { tr, zm };
+}
 function frame(){
   requestAnimationFrame(frame);
   if (video.readyState < 2) return;
@@ -297,29 +317,16 @@ function frame(){
   const face = !!lm && !comparing;
   $('face').style.display = lm ? 'block' : 'none';
 
-  // 얼굴 크기에 맞춘 값들
-  let fw = W*.3, eyeL = [-1e4,-1e4], eyeR = [-1e4,-1e4], eyeRad = 1, sc = new Array(12).fill(-1e4), st = sc.slice(), chL = [-1e4,-1e4], chR = chL;
-  if (lm) {
-    const a = P(234), b = P(454); fw = Math.hypot(a[0]-b[0], a[1]-b[1]);
-    const mid = (i, j) => { const p = P(i), q = P(j); return [(p[0]+q[0])/2, (p[1]+q[1])/2]; };
-    eyeL = mid(33, 133); eyeR = mid(362, 263); eyeRad = fw*.16;
-    const nose = P(1), chin = P(152), slim = ease('thin')*.028*fw;
-    [132, 58, 172, 361, 288, 397].forEach((i, n) => {
-      const p = P(i); const dx = nose[0]-p[0], dy = (nose[1]-p[1])*.25; const d = Math.hypot(dx, dy) || 1;
-      sc[n*2] = p[0]; sc[n*2+1] = p[1]; st[n*2] = p[0] + dx/d*slim; st[n*2+1] = p[1] + dy/d*slim;
-    });
-    const mx2 = (i, j, t) => { const p = P(i), q = P(j); return [p[0]+(q[0]-p[0])*t, p[1]+(q[1]-p[1])*t]; }; chL = mx2(50, 117, .3); chR = mx2(280, 346, .3);
-  }
-  // 얼굴 축소로 움직인 위치에 맞춰 마스크·볼터치 위치도 같이 옮긴다
-  let lmW = lm;
-  if (face && lm) {
-    const r2 = (fw*.45)**2, moves = [];
-    for (let n = 0; n < 6; n++) moves.push([sc[n*2], sc[n*2+1], st[n*2]-sc[n*2], st[n*2+1]-sc[n*2+1]]);
-    const fwd = (x, y) => { for (const [cx, cy, mx, my] of moves) { const w = Math.max(0, 1 - ((x-cx)**2 + (y-cy)**2)/r2); x += w*w*mx; y += w*w*my; } return [x, y]; };
-    lmW = lm.map(q => { const [x, y] = fwd(q.x*W, q.y*H); return { x: x/W, y: y/H }; });
-    chL = fwd(chL[0], chL[1]); chR = fwd(chR[0], chR[1]);
-  }
-  drawMask(face ? lmW : null);
+  // 얼굴형 변형 목록 만들기 (얼굴 폭 fw 기준이라 멀리 있든 가까이 있든 같은 비율)
+  const ops = face ? shapeOps() : { tr: [], zm: [] };
+  window.__ops = ops;
+  const trA = new Float32Array(NT*4), trR = new Float32Array(NT), zmA = new Float32Array(12);
+  ops.tr.slice(0, NT).forEach((o, i) => { trA.set([o[0], o[1], o[2], o[3]], i*4); trR[i] = o[4]; });
+  ops.zm.slice(0, 3).forEach((z, i) => zmA.set(z, i*4));
+  // 변형으로 움직인 위치에 맞춰 피부 마스크도 같이 옮긴다
+  const fwd = (x, y) => { for (const [cx, cy, mx, my, r] of ops.tr) { const w = Math.max(0, 1 - ((x-cx)**2 + (y-cy)**2)/(r*r)); x += w*w*mx; y += w*w*my; } return [x, y]; };
+  drawMask(face ? lm.map(q => { const [x, y] = fwd(q.x*W, q.y*H); return { x: x/W, y: y/H }; }) : null);
+  const fw = lm ? Math.hypot(P(234)[0]-P(454)[0], P(234)[1]-P(454)[1]) : W*.3;
 
   // 1단계 → 프레임버퍼
   gl.viewport(0, 0, W, H);
@@ -329,9 +336,7 @@ function frame(){
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
   const u = warpP.u;
   gl.uniform1i(u.img, 0); gl.uniform2f(u.res, W, H);
-  gl.uniform2fv(u.eyeL, eyeL); gl.uniform2fv(u.eyeR, eyeR); gl.uniform1f(u.eyeRad, eyeRad);
-  gl.uniform1f(u.eyeAmt, face ? ease('eye')*.13 : 0);
-  gl.uniform2fv(u.sc, sc); gl.uniform2fv(u.st, face ? st : sc); gl.uniform1f(u.slimRad, fw*.45);
+  gl.uniform4fv(u.tr, trA); gl.uniform1fv(u.trR, trR); gl.uniform4fv(u.zm, zmA);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
   // 2단계 → 화면
@@ -342,11 +347,8 @@ function frame(){
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc); gl.uniform1i(k.mask, 1);
   gl.uniform2f(k.res, W, H); gl.uniform1f(k.rad, Math.max(1.5, fw/90));
-  gl.uniform1f(k.smo, face ? Math.pow(v('smooth')/100, .8) : 0);
-  gl.uniform1f(k.white, ease('white')*.5);
-  gl.uniform1f(k.lip, face ? ease('lip') : 0);
-  gl.uniform1f(k.blush, face ? ease('blush') : 0);
-  gl.uniform2fv(k.chL, chL); gl.uniform2fv(k.chR, chR); gl.uniform1f(k.chRad, fw*.2);
+  gl.uniform1f(k.smo, face ? Math.pow(v('smooth')/100, .9)*.85 : 0);
+  gl.uniform1f(k.white, face ? ease('white')*.4 : 0);
   gl.uniform1f(k.expo, (v('exposure')-50)/50*.5);
   gl.uniform1f(k.con, 1 + (v('contrast')-50)/50*.3);
   gl.uniform1f(k.sat, 1 + (v('saturation')-50)/50*.5);
