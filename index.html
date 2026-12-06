@@ -126,7 +126,8 @@ let faceTab = true, sel = ITEMS[0], comparing = false;
 
 // ---------------------------------------------------------------- 패널 UI
 function v(k){ if (comparing) return ITEMS.find(i => i.k === k).n; return vals[k]; }
-const ease = k => Math.pow(v(k)/100, 1.4);  // 낮은 값은 은은하게, 끝으로 갈수록 세게
+let S = 1;  // 얼굴 보정 세기 (얼굴이 들어오고 나갈 때 0↔1로 부드럽게 바뀜)
+const ease = k => Math.pow(v(k)/100, 1.4)*S;  // 낮은 값은 은은하게, 끝으로 갈수록 세게
 function renderChips(){
   $('chips').innerHTML = ITEMS.filter(i => !!i.f === faceTab).map(i =>
     `<button class="chip${i === sel ? ' on' : ''}" data-k="${i.k}">${vals[i.k] !== i.n ? '• ' : ''}${i.l}</button>`).join('');
@@ -288,9 +289,19 @@ $('go').onclick = async () => {
     $('status').textContent = e && e.name === 'NotAllowedError' ? '카메라 권한이 거부됐어요. 설정 > Safari > 카메라에서 허용해 주세요.' : '카메라를 열지 못했어요: ' + (e && e.message || e);
   }
 };
-$('flip').onclick = async () => { front = !front; store.set('front', front ? '1' : '0'); lm = null; try { await startCam(); } catch (e) { toast('카메라를 바꾸지 못했어요'); } };
+$('flip').onclick = async () => { front = !front; store.set('front', front ? '1' : '0'); lm = null; smLm = null; lastLm = null; fade = 0; try { await startCam(); } catch (e) { toast('카메라를 바꾸지 못했어요'); } };
 
 function P(i){ return [lm[i].x*W, lm[i].y*H]; }
+
+// 얼굴 점 떨림 줄이기: 얼굴이 가만히 있으면 강하게 다듬고, 크게 움직이면 바로 따라간다
+let seen = null, smLm = null, lastLm = null, fade = 0;
+function smoothLm(prev, cur){
+  if (!prev || prev.length !== cur.length) return cur.map(q => ({ x: q.x, y: q.y }));
+  const fwN = Math.hypot((cur[234].x-cur[454].x)*W, (cur[234].y-cur[454].y)*H) || 1;
+  let move = 0; for (const i of [1, 152, 234, 454, 33, 263]) move += Math.hypot((cur[i].x-prev[i].x)*W, (cur[i].y-prev[i].y)*H);
+  const a = Math.min(1, .25 + .75*Math.min(1, (move/6)/(fwN*.03)));
+  return cur.map((q, i) => ({ x: prev[i].x + (q.x-prev[i].x)*a, y: prev[i].y + (q.y-prev[i].y)*a }));
+}
 
 // 항목별 얼굴형 변형. 각 항목은 얼굴 점 몇 개를 얼굴 중심선 쪽으로 살짝 당긴다.
 // [x, y, 당기는 x, 당기는 y, 반경]  /  눈·코는 [x, y, 반경, 배율]
@@ -304,7 +315,7 @@ function shapeOps(){
   pull([93, 132, 58, 323, 361, 288], ease('contour')*.03, .22);        // 얼굴 윤곽: 옆 라인 전체
   pull([116, 123, 345, 352], ease('cheek')*.026, .15);                 // 광대: 눈 아래 옆쪽
   pull([172, 136, 150, 397, 365, 379], ease('jaw')*.03, .16, .35);     // 턱선: 턱 각을 깎아 V라인
-  const c = (v('chin')-50)/50, ca = Math.sign(c)*Math.pow(Math.abs(c), 1.4)*.03;  // 턱 길이: 왼쪽 짧게, 오른쪽 길게
+  const c = (v('chin')-50)/50, ca = Math.sign(c)*Math.pow(Math.abs(c), 1.4)*.03*S;  // 턱 길이: 왼쪽 짧게, 오른쪽 길게
   if (ca) for (const [i, r] of [[152, .17], [148, .12], [377, .12]]) { const p = P(i); tr.push([p[0], p[1], ux*ca*fw, uy*ca*fw, r*fw]); }
   pull([64, 294], ease('noseW')*.018, .065);                            // 콧볼
   const eyeW = Math.hypot(P(33)[0]-P(133)[0], P(33)[1]-P(133)[1]);
@@ -319,9 +330,14 @@ function frame(){
   if (busy || video.readyState < 2) return;
   if (landmarker && video.currentTime !== lastT) {
     lastT = video.currentTime;
-    try { const r = landmarker.detectForVideo(video, performance.now()); lm = r.faceLandmarks && r.faceLandmarks[0] || null; } catch (e) {}
+    try { const r = landmarker.detectForVideo(video, performance.now()); seen = r.faceLandmarks && r.faceLandmarks[0] || null; } catch (e) { seen = null; }
+    if (seen) { smLm = smoothLm(smLm, seen); lastLm = smLm; } else smLm = null;
   }
-  $('face').style.display = lm ? 'block' : 'none';
+  // 얼굴이 잡히거나 사라질 때 보정이 '툭' 켜지지 않게 0.3초쯤 걸쳐 서서히 넣고 뺀다
+  fade += ((seen ? 1 : 0) - fade)*.18; if (fade < .01) fade = 0;
+  lm = seen ? smLm : (fade > 0 ? lastLm : null);
+  S = fade;
+  $('face').style.display = seen ? 'block' : 'none';
   draw(video, video.videoWidth, video.videoHeight, !!lm && !comparing);
 }
 
@@ -359,7 +375,7 @@ function draw(src, sw, sh, face){
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc); gl.uniform1i(k.mask, 1);
   gl.uniform2f(k.res, W, H); gl.uniform1f(k.rad, Math.max(1.5, fw/90));
-  gl.uniform1f(k.smo, face ? Math.pow(v('smooth')/100, .9)*.85 : 0);
+  gl.uniform1f(k.smo, face ? Math.pow(v('smooth')/100, .9)*.85*S : 0);
   gl.uniform1f(k.white, face ? ease('white')*.4 : 0);
   gl.uniform1f(k.expo, (v('exposure')-50)/50*.5);
   gl.uniform1f(k.con, 1 + (v('contrast')-50)/50*.3);
@@ -409,7 +425,7 @@ $('pick').onchange = async () => {
       ctx2(small).drawImage(full, 0, 0, small.width, small.height);
       const r = (await stillMaker()).detect(small); photoLm = r.faceLandmarks && r.faceLandmarks[0] || null;
     }
-    lm = photoLm; out.classList.remove('mirror');
+    lm = photoLm; S = 1; out.classList.remove('mirror');
     draw(full, w, h, !!photoLm);
     const blob = await new Promise(r => out.toBlob(r, 'image/jpeg', .97));
     showShot(blob);
