@@ -444,36 +444,36 @@ function proField(G){
   const ell = (c, o, n, rx, ryP, ryN, wf, fn) => F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lx = dx*o[0]+dy*o[1], ly = dx*n[0]+dy*n[1]; const q = Math.hypot(lx/rx, ly/(ly > 0 ? ryP : ryN)); if (q >= 1) return; fn(wf(q), lx, ly, dx, dy, D); });
   // ---- 눈 (눈마다 따로. 아래쪽 반경을 1.35h 로 제한해서 광대에 닿지 않는다)
   for (const e of eyes) { const h = e.h, o = e.o, up = e.n, R = [1.9*h, 1.25*h, 1.35*h], R2 = [2.2*h, 1.3*h, 1.4*h];
-    on('eSize', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.14*dx; D[1] += w*a*.14*dy; }));
-    on('eW', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.14*lx, o)));
-    on('eH', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.2*ly, up)));
-    on('eTail', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.16*Math.max(0, lx+.2*h), up)));
-    on('eGap', a => ell(e.c, o, up, R2[0], R2[1], R2[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.03*fw*e.side, ex)));
-    on('eY', a => ell(e.c, o, up, R2[0], R2[1], R2[2], plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.022*fw, ey)));
-    on('eInner', a => ell(e.inn, o, up, .6*h, .5*h, .5*h, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.22*h, o)));
+    on('eSize', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.1*dx; D[1] += w*a*.1*dy; }));
+    on('eW', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.1*lx, o)));
+    on('eH', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.13*ly, up)));
+    on('eTail', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.1*Math.max(0, lx+.2*h), up)));
+    on('eGap', a => ell(e.c, o, up, R2[0], R2[1], R2[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.018*fw*e.side, ex)));
+    on('eY', a => ell(e.c, o, up, R2[0], R2[1], R2[2], plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.014*fw, ey)));
+    on('eInner', a => ell(e.inn, o, up, .6*h, .5*h, .5*h, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.15*h, o)));
   }
   // ---- 눈썹
   for (const b of brows) { const l = b.l, R = [.68*l, .42*l, .26*l];
-    on('bThick', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.3*ly, b.n)));
-    on('bY', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.02*fw, ey)));
-    on('bAng', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.14*lx, b.n)));
-    on('bGap', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.02*fw*b.side, ex)));
+    on('bThick', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.2*ly, b.n)));
+    on('bY', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.014*fw, ey)));
+    on('bAng', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.09*lx, b.n)));
+    on('bGap', a => ell(b.c, b.o, b.n, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.013*fw*b.side, ex)));
   }
   // ---- 코 (n 축 = 코 아래 방향)
-  on('nSize', a => ell(add(N, ny, .68*nl), nx, ny, .95*nw, .45*nl, .62*nl, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.12*dx; D[1] += w*a*.12*dy; }));
-  on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.16*lx, nx)));
-  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.2*lx, nx)));
-  on('nLen', a => ell(add(N, ny, .8*nl), nx, ny, .85*nw, .36*nl, .6*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.07*nl, ny)));
-  on('nTip', a => ell(T, nx, ny, .5*nw, .28*nl, .28*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.05*nl, ny)));
-  on('rEN', a => ell(add(N, ny, .6*nl), nx, ny, .95*nw, .62*nl, .55*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.03*fl, ny)));
+  on('nSize', a => ell(add(N, ny, .68*nl), nx, ny, .95*nw, .45*nl, .62*nl, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.09*dx; D[1] += w*a*.09*dy; }));
+  on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.11*lx, nx)));
+  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.14*lx, nx)));
+  on('nLen', a => ell(add(N, ny, .8*nl), nx, ny, .85*nw, .36*nl, .6*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.045*nl, ny)));
+  on('nTip', a => ell(T, nx, ny, .5*nw, .28*nl, .28*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*nl, ny)));
+  on('rEN', a => ell(add(N, ny, .6*nl), nx, ny, .95*nw, .62*nl, .55*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.02*fl, ny)));
   // ---- 입 (n 축 = 아래 방향)
   const mry = lh*.5 + .2*mw;
-  on('mSize', a => ell(Mc, mxv, my, .8*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.14*dx; D[1] += w*a*.14*dy; }));
-  on('mThick', a => ell(Mc, mxv, my, .8*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.25*ly, my)));
-  on('mW', a => ell(Mc, mxv, my, .85*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.13*lx, mxv)));
-  on('mY', a => ell(Mc, mxv, my, .85*mw, mry*1.1, mry*1.1, plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.02*fl, my)));
-  on('mCorner', a => { for (const c of [G.ML, G.MR]) ell(c, mxv, my, .32*mw, .32*mw, .32*mw, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.05*mw, my)); });
-  on('rPhil', a => ell(Mc, mxv, my, .8*mw, lh*.5+.25*mw, G.len(G.sub(Mc, B))*.95, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.02*fl, my)));
+  on('mSize', a => ell(Mc, mxv, my, .8*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.09*dx; D[1] += w*a*.09*dy; }));
+  on('mThick', a => ell(Mc, mxv, my, .8*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.15*ly, my)));
+  on('mW', a => ell(Mc, mxv, my, .85*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.09*lx, mxv)));
+  on('mY', a => ell(Mc, mxv, my, .85*mw, mry*1.1, mry*1.1, plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.014*fl, my)));
+  on('mCorner', a => { for (const c of [G.ML, G.MR]) ell(c, mxv, my, .32*mw, .32*mw, .32*mw, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*mw, my)); });
+  on('rPhil', a => ell(Mc, mxv, my, .8*mw, lh*.5+.25*mw, G.len(G.sub(Mc, B))*.95, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.014*fl, my)));
   // ---- 윤곽선 당기기: 윤곽선에서 거리 R 안의 점만, 윤곽선 위치별 세기(prof 19개)만큼 얼굴 중심선 쪽으로 이동
   const cpull = (prof, amt, R, down) => { for (const S of [SL, SR]) { const pts = S.map(g); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -483,26 +483,26 @@ function proField(G){
       const d = Math.sqrt(bd); if (d >= R) return; const i0 = Math.min(17, Math.floor(bt)), pv = prof[i0]+(prof[i0+1]-prof[i0])*(bt-i0); if (!pv) return;
       const u = (bx-O[0])*ex[0]+(by-O[1])*ex[1], sg = u < 0 ? 1 : -1; const ix = sg*ex[0]+ey[0]*down, iy = sg*ex[1]+ey[1]*down, l = Math.hypot(ix, iy) || 1;
       const w = bump(d/R)*pv*amt*sst(0, .1*fw, Math.abs(u)); D[0] += w*ix/l; D[1] += w*iy/l; }); } };
-  on('fSlim', a => cpull([0,0,0,0,0,0,0,0,.2,.7,1,1,1,.9,.7,.45,.25,.1,0], a*.05*fw, .26*fw, 0));
-  on('fCheek', a => cpull([0,0,0,0,0,0,.2,.8,1,.85,.4,.1,0,0,0,0,0,0,0], a*.032*fw, .15*fw, 0));
-  on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.028*fw, .13*fw, 0));
-  on('fFore', a => cpull([.3,.7,1,1,.6,.25,0,0,0,0,0,0,0,0,0,0,0,0,0], -a*.026*fw, .2*fw, 0));
-  on('jW', a => cpull([0,0,0,0,0,0,0,0,0,0,0,0,0,.35,.85,1,1,.7,0], -a*.03*fw, .17*fw, 0));
-  on('jLine', a => cpull([0,0,0,0,0,0,0,0,0,0,.4,1,1,.65,.25,0,0,0,0], a*.04*fw, .2*fw, -.3));
-  on('jV', a => cpull([0,0,0,0,0,0,0,0,0,0,0,.3,.7,1,1,.9,.6,.25,0], a*.042*fw, .2*fw, 0));
+  on('fSlim', a => cpull([0,0,0,0,0,0,0,0,.2,.7,1,1,1,.9,.7,.45,.25,.1,0], a*.036*fw, .26*fw, 0));
+  on('fCheek', a => cpull([0,0,0,0,0,0,.2,.8,1,.85,.4,.1,0,0,0,0,0,0,0], a*.024*fw, .15*fw, 0));
+  on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.02*fw, .13*fw, 0));
+  on('fFore', a => cpull([.3,.7,1,1,.6,.25,0,0,0,0,0,0,0,0,0,0,0,0,0], -a*.018*fw, .2*fw, 0));
+  on('jW', a => cpull([0,0,0,0,0,0,0,0,0,0,0,0,0,.35,.85,1,1,.7,0], -a*.022*fw, .17*fw, 0));
+  on('jLine', a => cpull([0,0,0,0,0,0,0,0,0,0,.4,1,1,.65,.25,0,0,0,0], a*.028*fw, .2*fw, -.3));
+  on('jV', a => cpull([0,0,0,0,0,0,0,0,0,0,0,.3,.7,1,1,.9,.6,.25,0], a*.03*fw, .2*fw, 0));
   // ---- 세로 비율: 얼굴 세로축 방향으로만 이동. v = 미간에서 아래로 잰 거리
   const winH = u => 1 - sst(.62*fw, .95*fw, Math.abs(u)), below = v => 1 - sst(fl, 1.5*fl, v);
   const vf = fn => F.push((x, y, D) => { const dx = x-O[0], dy = y-O[1], k = fn(dx*ex[0]+dy*ex[1], dx*ey[0]+dy*ey[1]); if (k) { D[0] += ey[0]*k; D[1] += ey[1]*k; } });
   const vB = Math.min(V(g(105)), V(g(334))), vNb = V(B), vE = Math.max(V(g(145)), V(g(374)));
-  on('fLen', a => vf((u, v) => a*.04*fl*sst(.15*fl, .95*fl, v)*below(v)*winH(u)));
-  on('jLen', a => vf((u, v) => a*.035*fl*sst(.7*fl, fl, v)*(1-sst(fl, 1.45*fl, v))*(1-sst(.3*fw, .6*fw, Math.abs(u)))));
-  on('rUp', a => vf((u, v) => { const t = (v-vB)/(vT-vB); return -a*.04*fl*(t <= 0 ? 0 : t <= 1 ? sst(0, 1, t) : 1-sst(1, 1.9, t))*winH(u); }));
-  on('rMid', a => vf((u, v) => a*.035*fl*sst(vE+.03*fl, vNb, v)*below(v)*winH(u)));
-  on('rLow', a => vf((u, v) => a*.035*fl*sst(vNb, fl, v)*below(v)*winH(u)));
-  on('jDbl', a => ell(add(chin, ey, .16*fl), ex, ey, .42*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.05*fl, ey)));
+  on('fLen', a => vf((u, v) => a*.026*fl*sst(.15*fl, .95*fl, v)*below(v)*winH(u)));
+  on('jLen', a => vf((u, v) => a*.024*fl*sst(.7*fl, fl, v)*(1-sst(fl, 1.45*fl, v))*(1-sst(.3*fw, .6*fw, Math.abs(u)))));
+  on('rUp', a => vf((u, v) => { const t = (v-vB)/(vT-vB); return -a*.028*fl*(t <= 0 ? 0 : t <= 1 ? sst(0, 1, t) : 1-sst(1, 1.9, t))*winH(u); }));
+  on('rMid', a => vf((u, v) => a*.024*fl*sst(vE+.03*fl, vNb, v)*below(v)*winH(u)));
+  on('rLow', a => vf((u, v) => a*.024*fl*sst(vNb, fl, v)*below(v)*winH(u)));
+  on('jDbl', a => ell(add(chin, ey, .16*fl), ex, ey, .42*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)));
   on('fSmall', a => { const c = add(O, ey, .42*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lu = dx*ex[0]+dy*ex[1], lv = dx*ey[0]+dy*ey[1];
-    const w = 1-sst(1, 1.7, Math.hypot(lu/(.5*fw), lv/(lv < 0 ? ryU : ryD))); if (w) { D[0] -= a*.07*w*dx; D[1] -= a*.07*w*dy; } }); });
-  on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*.025*fw*sg, ex)); } });
+    const w = 1-sst(1, 1.7, Math.hypot(lu/(.5*fw), lv/(lv < 0 ? ryU : ryD))); if (w) { D[0] -= a*.045*w*dx; D[1] -= a*.045*w*dy; } }); });
+  on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*.018*fw*sg, ex)); } });
   return F;
 }
 
@@ -534,8 +534,8 @@ function initPro(){
   const irisFx = (k, sv, fn) => `if(${sv}<fe){ float d=distance(s,ir[${k}].xy), R=ir[${k}].z*2.; if(d<R){ vec2 z=ir[${k}].xy+(s-ir[${k}].xy)*(1.-irz*bmp(d/R)); q=mix(s,z,smoothstep(fe,-fe,max(${sv},${fn}(z)))); } }\n`;
   const eyeFx = (k, sv) => `if(${sv}<eC[${k}].w*1.2){ vec2 r=s-eC[${k}].xy; float x=dot(r,eF[${k}].xy), y=dot(r,eF[${k}].zw), h=eC[${k}].w; float L2=luma(c), mx=max(c.r,max(c.g,c.b)), mn=min(c.r,min(c.g,c.b));
     float inE=smoothstep(fe,-fe,${sv}), outI=smoothstep(ir[${k}].z*.95,ir[${k}].z*1.2,distance(s,ir[${k}].xy));
-    c=mix(c, mix(vec3(L2),c,.6)+.1, inE*outI*smoothstep(.25,.5,L2)*(1.-smoothstep(.12,.32,mx-mn))*scl*.75);
-    if(y<0.&&${sv}>0.){ float tx=1.-smoothstep(.5*h,.95*h,abs(x)); float hi=bmp(abs(${sv}-.17*h)/(.15*h)), sh=bmp(abs(${sv}-.38*h)/(.11*h)); c+=aegyo*hi*tx*.1*(1.-c); c*=1.-aegyo*sh*tx*.07; } }\n`;
+    c=mix(c, mix(vec3(L2),c,.7)+.06, inE*outI*smoothstep(.25,.5,L2)*(1.-smoothstep(.12,.32,mx-mn))*scl*.5);
+    if(y<0.&&${sv}>0.){ float tx=1.-smoothstep(.5*h,.95*h,abs(x)); float hi=bmp(abs(${sv}-.17*h)/(.15*h)), sh=bmp(abs(${sv}-.38*h)/(.11*h)); c+=aegyo*hi*tx*.07*(1.-c); c*=1.-aegyo*sh*tx*.045; } }\n`;
   const VSP = `attribute vec2 d; attribute vec2 t; uniform vec2 res; varying vec2 s; void main(){ s=t; gl_Position=vec4(d/res*2.-1.,0.,1.); }`;
   const FSP = `precision highp float; varying vec2 s;
 uniform sampler2D img, m1, m2; uniform vec2 res; uniform float rad;
@@ -560,18 +560,18 @@ vec3 mk(sampler2D m, vec2 q){ vec2 o=vec2(7.)/res*rad; return (texture2D(m,q).rg
       for(int i=0;i<8;i++){ float an=float(i)*.785398+float(ring)*.39; vec2 o2=vec2(cos(an),sin(an)); vec3 t=at(s+o2*r); vec3 df=t-c; float w=exp(-dot(df,df)*40.); acc+=t*w; ws+=w; if(ring==2) wide+=at(s+o2*r*2.2); } }
     vec3 bl=acc/ws; wide/=8.;
     float dl=luma(bl)-luma(c), rd=(c.r-c.g)-(bl.r-bl.g);
-    c=mix(c,bl,clamp(max(dl*16.,rd*12.),0.,1.)*blem*.9*M.r);
-    c=mix(c,wide,clamp((luma(wide)-luma(c))*10.,0.,1.)*naso*.85*M.b);
-    c=mix(c,wide,dark*M.g*.3); c+=dark*M.g*vec3(.075,.058,.045)*(1.-luma(c));
+    c=mix(c,bl,clamp(max(dl*16.,rd*12.),0.,1.)*blem*.8*M.r);
+    c=mix(c,wide,clamp((luma(wide)-luma(c))*10.,0.,1.)*naso*.7*M.b);
+    c=mix(c,wide,dark*M.g*.25); c+=dark*M.g*vec3(.05,.04,.03)*(1.-luma(c));
     float hl=smoothstep(.55,.85,luma(c))*max(M.r*.5,M2.g);
-    c=mix(c,mix(c,bl,.5)*.86,hl*oil);
+    c=mix(c,mix(c,bl,.5)*.9,hl*oil);
   }
-  c+=M2.r*glow*.15*(1.-c)*smoothstep(.12,.45,luma(c));
+  c+=M2.r*glow*.1*(1.-c)*smoothstep(.12,.45,luma(c));
   if((brg+nhi)>0.){ vec2 ax=nz.zw-nz.xy; float ln=length(ax); vec2 ny=ax/ln, nx=vec2(-ny.y,ny.x), r=s-nz.xy; float y=dot(r,ny)/ln, x=dot(r,nx)/nw;
     float al=smoothstep(.02,.2,y)*(1.-smoothstep(.72,1.,y)), hi=exp(-x*x/.012), sh=exp(-(abs(x)-.3)*(abs(x)-.3)/.012);
-    c+=(brg*.05+nhi*.1)*hi*al*M.r*(1.-c); c*=1.-nhi*.1*sh*al*M.r; }
+    c+=(brg*.035+nhi*.06)*hi*al*M.r*(1.-c); c*=1.-nhi*.06*sh*al*M.r; }
 ` + eyeFx(0, 'sa') + eyeFx(1, 'sb') + `  if(teeth>0. && distance(s,lC.xy)<lC.z){ float sl=sdL(s); if(sl<fe){ float L3=luma(c), sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
-    c=mix(c, mix(vec3(L3),c,.45)*1.08+.03, smoothstep(fe,-fe,sl)*smoothstep(.3,.55,L3)*(1.-smoothstep(.2,.45,sat))*teeth*.8); } }
+    c=mix(c, mix(vec3(L3),c,.55)*1.05+.02, smoothstep(fe,-fe,sl)*smoothstep(.3,.55,L3)*(1.-smoothstep(.2,.45,sat))*teeth*.6); } }
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
 }`;
   const sh = (t, src) => { const o = gl.createShader(t); gl.shaderSource(o, src); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error('PRO shader: ' + gl.getShaderInfoLog(o)); return o; };
@@ -595,8 +595,9 @@ function sizePro(){
 function runPro(){
   const L = lm.map(q => [q.x*W, q.y*H]), G = proGeo(L), F = proField(G), D = [0, 0];
   // 격자 범위: 얼굴 중심 기준 가로 ±1.15 얼굴폭, 세로 ±1.6 얼굴길이. 가장자리 12% 에서 변위를 0으로 줄여 바깥 원본과 이음매 없이 잇는다.
+  const dl = Math.hypot(L[1][0]-L[234][0], L[1][1]-L[234][1]), dr = Math.hypot(L[1][0]-L[454][0], L[1][1]-L[454][1]), yk = 1 - .8*sst(.5, 1.1, Math.abs(Math.log((dl || 1)/(dr || 1))));
   const cx = G.O[0]+G.ey[0]*.42*G.fl, cy = G.O[1]+G.ey[1]*.42*G.fl, hx = 1.15*G.fw, hy = 1.6*G.fl;
-  const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); D[0] *= w; D[1] *= w; };
+  const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); const m = Math.hypot(D[0], D[1]), lim = .055*G.fw, s2 = m > 1e-6 ? w*yk*lim*Math.tanh(m/lim)/m : 0; D[0] *= s2; D[1] *= s2; };   // 합친 이동량을 얼굴 폭의 5.5% 안으로 부드럽게 제한 + 고개를 많이 돌리면 약하게
   let n = 0;
   if (F.length) for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { const x = cx+(i/GX*2-1)*hx, y = cy+(j/GY*2-1)*hy; at(x, y); gTex[n] = x; gTex[n+1] = y; gPos[n] = x+D[0]; gPos[n+1] = y+D[1]; }
   else for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { gTex[n] = gPos[n] = cx+(i/GX*2-1)*hx; gTex[n+1] = gPos[n+1] = cy+(j/GY*2-1)*hy; }
@@ -618,7 +619,7 @@ function runPro(){
   gl.uniform4f(u.lC, G.Mc[0], G.Mc[1], G.mw*.8, 0); gl.uniform4f(u.nz, G.N[0], G.N[1], G.T[0], G.T[1]); gl.uniform1f(u.nw, G.nw);
   gl.uniform1f(u.blem, pa('pBlem')); gl.uniform1f(u.dark, pa('pDark')); gl.uniform1f(u.naso, pa('pNaso')); gl.uniform1f(u.glow, pa('pGlow')); gl.uniform1f(u.oil, pa('pOil'));
   gl.uniform1f(u.aegyo, pa('eAegyo')); gl.uniform1f(u.scl, pa('eWhite')); gl.uniform1f(u.teeth, pa('mTeeth')); gl.uniform1f(u.brg, pa('nBridge')); gl.uniform1f(u.nhi, pa('nHigh'));
-  gl.uniform1f(u.irz, e[0].irR ? pa('eIris')*.22 : 0);
+  gl.uniform1f(u.irz, e[0].irR ? pa('eIris')*.14 : 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, gBuf); gl.bufferData(gl.ARRAY_BUFFER, gPos, gl.DYNAMIC_DRAW); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ARRAY_BUFFER, gTBuf); gl.bufferData(gl.ARRAY_BUFFER, gTex, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gIBuf); gl.drawElements(gl.TRIANGLES, gIdx.length, gl.UNSIGNED_SHORT, 0);
