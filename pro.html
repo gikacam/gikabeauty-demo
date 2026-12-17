@@ -403,7 +403,7 @@ function draw(src, sw, sh, face){
 const TEST = new URLSearchParams(location.search).get('img'); let testImg = null;
 async function loadTest(){ testImg = new Image(); testImg.crossOrigin = 'anonymous'; testImg.src = TEST; await testImg.decode(); out.classList.remove('mirror'); }
 let quadBuf, preP, preTex, preFB, pm1Tex, pm2Tex, gPos, gTex, gIdx, gBuf, gTBuf, gIBuf;
-const GX = 64, GY = 80;
+const GX = 64, GY = 80; let proSm = null;
 const pc1 = document.createElement('canvas'), px1 = pc1.getContext('2d'), pc2 = document.createElement('canvas'), px2 = pc2.getContext('2d');
 const PKEYS = PRO.map(p => p[0]);
 const pa = k => comparing ? 0 : vals[k]/100;
@@ -499,7 +499,7 @@ function proField(G){
   on('rUp', a => vf((u, v) => { const t = (v-vB)/(vT-vB); return -a*.028*fl*(t <= 0 ? 0 : t <= 1 ? sst(0, 1, t) : 1-sst(1, 1.9, t))*winH(u); }));
   on('rMid', a => vf((u, v) => a*.024*fl*sst(vE+.03*fl, vNb, v)*below(v)*winH(u)));
   on('rLow', a => vf((u, v) => a*.024*fl*sst(vNb, fl, v)*below(v)*winH(u)));
-  on('jDbl', a => ell(add(chin, ey, .16*fl), ex, ey, .42*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)));
+  on('jDbl', a => { ell(add(chin, ey, .16*fl), ex, ey, .3*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)); F[F.length-1].free = true; });
   on('fSmall', a => { const c = add(O, ey, .42*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lu = dx*ex[0]+dy*ex[1], lv = dx*ey[0]+dy*ey[1];
     const w = 1-sst(1, 1.7, Math.hypot(lu/(.5*fw), lv/(lv < 0 ? ryU : ryD))); if (w) { D[0] -= a*.045*w*dx; D[1] -= a*.045*w*dy; } }); });
   on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*.018*fw*sg, ex)); } });
@@ -593,18 +593,29 @@ function sizePro(){
   pc1.width = pc2.width = Math.round(W/4); pc1.height = pc2.height = Math.round(H/4);
 }
 function runPro(){
-  const L = lm.map(q => [q.x*W, q.y*H]), G = proGeo(L), F = proField(G), D = [0, 0];
+  const L0 = lm.map(q => [q.x*W, q.y*H]);
+  // 얼굴 점 떨림 줄이기(PRO 단계 전용): 가만히 있으면 강하게 다듬고, 움직이면 바로 따라간다 → 얼굴 가장자리가 일렁이지 않는다
+  if (!proSm || proSm.length !== L0.length) proSm = L0; else { const fw0 = Math.hypot(L0[454][0]-L0[234][0], L0[454][1]-L0[234][1]) || 1; let mvd = 0; for (const i of [1, 152, 234, 454, 33, 263]) mvd += Math.hypot(L0[i][0]-proSm[i][0], L0[i][1]-proSm[i][1]);
+    const al = .18 + .82*sst(.004, .03, mvd/6/fw0); proSm = L0.map((p, i) => [proSm[i][0]+(p[0]-proSm[i][0])*al, proSm[i][1]+(p[1]-proSm[i][1])*al]); }
+  const L = proSm, G = proGeo(L), F = proField(G), D = [0, 0];
+  // 얼굴 안쪽만 움직이게 하는 가중치: 얼굴 윤곽선 안은 1, 윤곽선 밖으로 얼굴 폭의 12% 지점에서 0 → 배경은 움직이지 않는다
+  const ov = OVAL.map(i => L[i]), mg = .12*G.fw; let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (const p of ov) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); }
+  const faceW = (x, y) => { if (x < bx0-mg || x > bx1+mg || y < by0-mg || y > by1+mg) return 0; let d = 1e18, ins = false, a = ov[ov.length-1];
+    for (const b of ov) { const sx = a[0]-b[0], sy = a[1]-b[1], wx = x-b[0], wy = y-b[1]; let t = (wx*sx+wy*sy)/(sx*sx+sy*sy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t; const qx = wx-sx*t, qy = wy-sy*t; d = Math.min(d, qx*qx+qy*qy);
+      if ((b[1] > y) !== (a[1] > y) && x < (a[0]-b[0])*(y-b[1])/(a[1]-b[1])+b[0]) ins = !ins; a = b; }
+    return ins ? 1 : 1 - sst(0, mg, Math.sqrt(d)); };
   // 격자 범위: 얼굴 중심 기준 가로 ±1.15 얼굴폭, 세로 ±1.6 얼굴길이. 가장자리 12% 에서 변위를 0으로 줄여 바깥 원본과 이음매 없이 잇는다.
   const dl = Math.hypot(L[1][0]-L[234][0], L[1][1]-L[234][1]), dr = Math.hypot(L[1][0]-L[454][0], L[1][1]-L[454][1]), yk = 1 - .8*sst(.5, 1.1, Math.abs(Math.log((dl || 1)/(dr || 1))));
   const cx = G.O[0]+G.ey[0]*.42*G.fl, cy = G.O[1]+G.ey[1]*.42*G.fl, hx = 1.15*G.fw, hy = 1.6*G.fl;
-  const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); const m = Math.hypot(D[0], D[1]), lim = .055*G.fw, s2 = m > 1e-6 ? w*yk*lim*Math.tanh(m/lim)/m : 0; D[0] *= s2; D[1] *= s2; };   // 합친 이동량을 얼굴 폭의 5.5% 안으로 부드럽게 제한 + 고개를 많이 돌리면 약하게
+  const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) if (!f.free) f(x, y, D); const fk = faceW(x, y); D[0] *= fk; D[1] *= fk; for (const f of F) if (f.free) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); const m = Math.hypot(D[0], D[1]), lim = .055*G.fw, s2 = m > 1e-6 ? w*yk*lim*Math.tanh(m/lim)/m : 0; D[0] *= s2; D[1] *= s2; };   // 합친 이동량을 얼굴 폭의 5.5% 안으로 부드럽게 제한 + 고개를 많이 돌리면 약하게
   let n = 0;
   if (F.length) for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { const x = cx+(i/GX*2-1)*hx, y = cy+(j/GY*2-1)*hy; at(x, y); gTex[n] = x; gTex[n+1] = y; gPos[n] = x+D[0]; gPos[n+1] = y+D[1]; }
   else for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { gTex[n] = gPos[n] = cx+(i/GX*2-1)*hx; gTex[n+1] = gPos[n+1] = cy+(j/GY*2-1)*hy; }
   for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) { gTex[n] = gPos[n] = x; gTex[n+1] = gPos[n+1] = y; n += 2; }
+  window.__probe = (x, y) => { at(x, y); return [D[0], D[1]]; }; window.__G = G;
   proMasks(G, L);
   // 뒤 단계(기존 보정)가 쓰는 얼굴 점도 같은 변위로 옮겨 준다
-  if (F.length) lm = L.map(p => { at(p[0], p[1]); return { x: (p[0]+D[0])/W, y: (p[1]+D[1])/H }; });
+  if (F.length) lm = L0.map(p => { at(p[0], p[1]); return { x: (p[0]+D[0])/W, y: (p[1]+D[1])/H }; });
   window.__moved = lm;
   const u = preP.u, e = G.eyes, flat = ids => { const a = new Float32Array(ids.length*2); ids.forEach((i, k) => { a[k*2] = L[i][0]; a[k*2+1] = L[i][1]; }); return a; };
   gl.bindFramebuffer(gl.FRAMEBUFFER, preFB); gl.viewport(0, 0, W, H); gl.useProgram(preP.p);
