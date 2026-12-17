@@ -483,9 +483,9 @@ function proField(G){
       const d = Math.sqrt(bd); if (d >= R) return; const i0 = Math.min(17, Math.floor(bt)), pv = prof[i0]+(prof[i0+1]-prof[i0])*(bt-i0); if (!pv) return;
       const u = (bx-O[0])*ex[0]+(by-O[1])*ex[1], sg = u < 0 ? 1 : -1; const ix = sg*ex[0]+ey[0]*down, iy = sg*ex[1]+ey[1]*down, l = Math.hypot(ix, iy) || 1;
       const w = bump(d/R)*pv*amt*sst(0, .1*fw, Math.abs(u)); D[0] += w*ix/l; D[1] += w*iy/l; }); } };
-  on('fSlim', a => cpull([0,0,0,0,0,0,0,.15,.45,.8,1,1,1,.9,.7,.45,.25,.1,0], a*.05*fw, .32*fw, 0));
-  on('fCheek', a => cpull([0,0,0,0,0,.1,.45,.9,1,.8,.35,.1,0,0,0,0,0,0,0], a*.032*fw, .22*fw, 0));
-  on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.028*fw, .2*fw, 0));
+  on('fSlim', a => cpull([0,0,0,0,0,0,0,0,.2,.7,1,1,1,.9,.7,.45,.25,.1,0], a*.05*fw, .26*fw, 0));
+  on('fCheek', a => cpull([0,0,0,0,0,0,.2,.8,1,.85,.4,.1,0,0,0,0,0,0,0], a*.032*fw, .15*fw, 0));
+  on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.028*fw, .13*fw, 0));
   on('fFore', a => cpull([.3,.7,1,1,.6,.25,0,0,0,0,0,0,0,0,0,0,0,0,0], -a*.026*fw, .2*fw, 0));
   on('jW', a => cpull([0,0,0,0,0,0,0,0,0,0,0,0,0,.35,.85,1,1,.7,0], -a*.03*fw, .17*fw, 0));
   on('jLine', a => cpull([0,0,0,0,0,0,0,0,0,0,.4,1,1,.65,.25,0,0,0,0], a*.04*fw, .2*fw, -.3));
@@ -511,8 +511,8 @@ function proField(G){
 function proMasks(G, L){
   const k = pc1.width/W, P2 = p => [p[0]*k, p[1]*k], { fw, fl, ex, ey, O, vT, eyes, N, B, T, chin, add, mid, U } = G, rot = Math.atan2(ex[1], ex[0]);
   const poly2 = (cx, ids, col) => { cx.fillStyle = col; cx.beginPath(); ids.forEach((i, n) => { const p = P2(L[i]); n ? cx.lineTo(p[0], p[1]) : cx.moveTo(p[0], p[1]); }); cx.closePath(); cx.fill(); };
-  const el = (cx, c, rx, ry, r, col, al) => { const p = P2(c); cx.globalAlpha = al; cx.fillStyle = col; cx.beginPath(); cx.ellipse(p[0], p[1], rx*k, ry*k, r, 0, 6.2832); cx.fill(); cx.globalAlpha = 1; };
-  const line = (cx, a, b, c, wd, col, al) => { cx.globalAlpha = al; cx.strokeStyle = col; cx.lineCap = 'round'; cx.lineWidth = wd*k; cx.beginPath(); const p = P2(a), q = P2(b); cx.moveTo(p[0], p[1]); if (c) { const m = P2(c); cx.quadraticCurveTo(m[0], m[1], q[0], q[1]); } else cx.lineTo(q[0], q[1]); cx.stroke(); cx.globalAlpha = 1; };
+  const el = (cx, c, rx, ry, r, col, al) => { const p = P2(c); cx.fillStyle = col; cx.globalAlpha = al/4; for (const s of [1, .85, .7, .55]) { cx.beginPath(); cx.ellipse(p[0], p[1], rx*k*s, ry*k*s, r, 0, 6.2832); cx.fill(); } cx.globalAlpha = 1; };
+  const line = (cx, a, b, c, wd, col, al) => { cx.globalAlpha = al/3; cx.strokeStyle = col; cx.lineCap = 'round'; const p = P2(a), q = P2(b); for (const s of [1, .7, .4]) { cx.lineWidth = wd*k*s; cx.beginPath(); cx.moveTo(p[0], p[1]); if (c) { const m = P2(c); cx.quadraticCurveTo(m[0], m[1], q[0], q[1]); } else cx.lineTo(q[0], q[1]); cx.stroke(); } cx.globalAlpha = 1; };
   for (const cx of [px1, px2]) { cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1; cx.fillStyle = '#000'; cx.fillRect(0, 0, pc1.width, pc1.height); }
   poly2(px1, OVAL, '#f00');
   px1.globalCompositeOperation = 'lighter';
