@@ -20,6 +20,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 #cmp{top:12px;left:50%;transform:translateX(-50%);display:none}
 #hint{bottom:10px;left:50%;transform:translateX(-50%);font-size:11px;font-weight:400;color:#ddd;white-space:nowrap}
 #hd{top:10px;right:52px;border:0;color:#fff;font:700 12px/1 inherit;padding:9px 11px}#hd.on{color:#000;background:var(--y)}
+#cmpB,#auto{top:10px;border:0;color:#fff;font:700 12px/1 inherit;padding:9px 11px}#cmpB{right:104px}#auto{right:52px}#auto.on{color:#000;background:var(--y)}
 #busy{position:fixed;inset:0;background:rgba(0,0,0,.6);display:none;align-items:center;justify-content:center;z-index:12;font-size:15px}
 #info{top:10px;right:12px;width:32px;height:32px;padding:0;border:0;color:#fff;font:600 15px/32px serif;text-align:center}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .22s}
@@ -64,6 +65,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
     <div id="cmp" class="pill">원본</div>
     <div id="hint" class="pill">화면을 누르고 있으면 원본</div>
     <button id="info" class="pill" aria-label="오픈소스 라이선스">i</button>
+    <button id="auto" class="pill">자동</button><button id="cmpB" class="pill">비교</button>
     <div id="start">
       <h1>GikaBeauty PRO</h1>
       <p>얼굴이 화면에 들어오면 바로 보정돼요. 아래에서 항목별로 세기를 조절할 수 있어요.</p>
@@ -134,6 +136,7 @@ const vals = {};
 for (const it of ITEMS) { const s = store.get(it.k); vals[it.k] = s === null ? it.d : +s; }
 let front = store.get('front') !== '0';
 let cat = '기본', sel = ITEMS[0], comparing = false;
+let seenAll = [], tracksPrev = [], curAuto = null, autoOn = store.get('auto') === '1';
 
 // ---------------------------------------------------------------- 패널 UI
 function v(k){ if (comparing) return ITEMS.find(i => i.k === k).n; return vals[k]; }
@@ -146,6 +149,7 @@ function renderChips(){
 function renderVal(){
   const p = vals[sel.k];
   $('val').textContent = sel.pro ? `${sel.l}  ${p > 0 && sel.min ? '+' : ''}${p}` : sel.n === 50 ? `${sel.l}  ${p > 50 ? '+' : ''}${(p - 50) * 2}` : `${sel.l}  ${p}`;
+  if (autoOn && sel.pro) { const t = tracksPrev[0], a = t && t.auto && t.auto[sel.k]; if (a) $('val').textContent += `  (자동 ${a > 0 ? '+' : ''}${a})`; }
   $('sl').min = sel.min || 0; $('sl').value = p;
 }
 function selectTab(c){
@@ -168,9 +172,14 @@ $('info').onclick = () => { $('lic').style.display = 'flex'; };
 $('lic').onclick = () => { $('lic').style.display = 'none'; };
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.style.opacity = 1; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.opacity = 0, 1600); }
 selectTab('기본');
+// 자동 맞춤: 얼굴 비율을 재서 사람마다 맞는 값을 약하게 넣는다 (슬라이더 값 위에 더해진다)
+function setAuto(on){ autoOn = on; store.set('auto', on ? '1' : '0'); $('auto').classList.toggle('on', on); for (const t of tracksPrev) { t.auto = null; t.acc = null; t.n = 0; } renderVal(); }
+$('auto').classList.toggle('on', autoOn);
+$('auto').onclick = () => { setAuto(!autoOn); toast(autoOn ? '얼굴 비율 재는 중… 정면을 봐 주세요' : '자동 맞춤을 껐어요'); };
+$('reset').addEventListener('click', () => { if (autoOn) setAuto(false); });
 
 const stage = $('stage');
-stage.addEventListener('pointerdown', e => { if (e.target.closest('#info,#start,#hd')) return; comparing = true; $('cmp').style.display = 'block'; });
+stage.addEventListener('pointerdown', e => { if (e.target.closest('#info,#start,#hd,#auto')) return; comparing = true; $('cmp').style.display = 'block'; });
 const endCmp = () => { comparing = false; $('cmp').style.display = 'none'; };
 stage.addEventListener('pointerup', endCmp); stage.addEventListener('pointercancel', endCmp); stage.addEventListener('pointerleave', endCmp);
 
@@ -183,13 +192,13 @@ const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = vec2(p.x*.5+.5,
 const NT = 24;
 const FS_WARP = `precision highp float; varying vec2 uv;
 uniform sampler2D img; uniform vec2 res;
-uniform vec4 tr[${NT}]; uniform float trR[${NT}]; uniform vec4 zm[3];
+uniform vec4 tr[${NT}]; uniform float trR[${NT}]; uniform vec4 zm[3]; uniform float flip;
 vec2 zoom(vec2 p, vec4 z){ float d = distance(p, z.xy); if (d < z.z && z.w != 0.) { float t = d/z.z; p = z.xy + (p-z.xy)*(1. - z.w*(1.-t*t)); } return p; }
 void main(){
   vec2 p = uv*res;
   for (int i = 0; i < ${NT}; i++) { float r = trR[i]; if (r > 0.) { float w = max(0., 1. - dot(p-tr[i].xy, p-tr[i].xy)/(r*r)); p -= w*w*tr[i].zw; } }
   for (int i = 0; i < 3; i++) p = zoom(p, zm[i]);
-  gl_FragColor = texture2D(img, clamp(p/res, 0., 1.));
+  vec2 t = clamp(p/res, 0., 1.); gl_FragColor = texture2D(img, vec2(t.x, mix(t.y, 1.-t.y, flip)));
 }`;
 
 // 2단계: 피부 매끈·피부 톤 (피부 영역만) + 보정 탭 색 조절
@@ -255,12 +264,11 @@ const EYE_B = [362,382,381,380,374,373,390,249,263,466,388,387,386,385,384,398];
 const BROW_A = [70,63,105,66,107,55,65,52,53,46], BROW_B = [300,293,334,296,336,285,295,282,283,276];
 const mc = document.createElement('canvas'); const mx = mc.getContext('2d');
 function poly(lm, idx, color){ mx.fillStyle = color; mx.beginPath(); idx.forEach((i, n) => { const x = lm[i].x*mc.width, y = lm[i].y*mc.height; n ? mx.lineTo(x, y) : mx.moveTo(x, y); }); mx.closePath(); mx.fill(); }
-function drawMask(lm){
+function drawMask(list){
   mx.fillStyle = '#000'; mx.fillRect(0, 0, mc.width, mc.height);
-  if (!lm) return;
-  poly(lm, OVAL, '#f00');
-  for (const e of [EYE_A, EYE_B, BROW_A, BROW_B]) poly(lm, e, '#000');
-  poly(lm, LIPS_O, '#000');
+  if (!list) return;
+  for (const lm of list) poly(lm, OVAL, '#f00');
+  for (const lm of list) { for (const e of [EYE_A, EYE_B, BROW_A, BROW_B]) poly(lm, e, '#000'); poly(lm, LIPS_O, '#000'); }
 }
 
 // ---------------------------------------------------------------- 카메라 + 얼굴 찾기
@@ -276,7 +284,7 @@ async function startCam(){
 async function loadModel(){
   const { FaceLandmarker, FilesetResolver } = await import(MP + '/vision_bundle.mjs');
   const files = await FilesetResolver.forVisionTasks(MP + '/wasm');
-  const opts = (d, mode) => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: mode, numFaces: 1 });
+  const opts = (d, mode) => ({ baseOptions: { modelAssetPath: MODEL, delegate: d }, runningMode: mode, numFaces: 3 });
   const make = async mode => { try { return await FaceLandmarker.createFromOptions(files, opts('GPU', mode)); } catch (e) { return await FaceLandmarker.createFromOptions(files, opts('CPU', mode)); } };
   landmarker = await make('VIDEO');
   stillMaker = () => stillLm || (stillLm = make('IMAGE'));  // 사진용은 필요할 때 한 번만 만든다
@@ -286,7 +294,7 @@ let stillLm = null, stillMaker = null, busy = false;
 $('go').onclick = async () => {
   $('go').disabled = true;
   try {
-    $('status').textContent = '카메라 여는 중…'; if (TEST) await loadTest(); else
+    $('status').textContent = '카메라 여는 중…'; if (TEST) await loadTest(); else if (TESTV) await loadTestV(); else
     await startCam();
     initGL();
     $('start').style.display = 'none';
@@ -335,13 +343,21 @@ function shapeOps(){
   const na = ease('nose')*.09; if (na) { const t = P(1), b2 = P(168); zm.push([t[0]*.65+b2[0]*.35, t[1]*.65+b2[1]*.35, fw*.17, -na]); }
   return { tr, zm };
 }
+// 찾은 얼굴을 큰 순서로 정리 (가장 큰 얼굴이 대표)
+function pick(r){ const a = (r.faceLandmarks || []).slice(), sz = f => (f[454].x-f[234].x)**2 + (f[454].y-f[234].y)**2; a.sort((p, q) => sz(q) - sz(p)); seenAll = a; return a[0] || null; }
+// 얼굴마다 상태(떨림 보정·자동 맞춤 값)를 따로 들고 간다. 지난 프레임에서 가장 가까운 얼굴과 짝짓는다.
+function trackFaces(list){ const used = new Set(), res = [];
+  for (const f of list) { const cx = f[1].x*W, cy = f[1].y*H, fwf = Math.hypot((f[454].x-f[234].x)*W, (f[454].y-f[234].y)*H); let best = null, bd = .6*fwf;
+    for (const t of tracksPrev) if (!used.has(t)) { const d = Math.hypot(t.c[0]-cx, t.c[1]-cy); if (d < bd) { bd = d; best = t; } }
+    if (!best) best = { sm: null, sig: null, conf: 0, auto: null, acc: null, n: 0 }; used.add(best); best.c = [cx, cy]; best.lm = f; res.push(best); }
+  tracksPrev = res; return res; }
 function frame(){
   requestAnimationFrame(frame);
-  if (testImg) { if (landmarker && !seen) { try { const r = landmarker.detectForVideo(testImg, performance.now()); seen = r.faceLandmarks && r.faceLandmarks[0] || null; } catch (e) {} } lm = seen; draw(testImg, testImg.naturalWidth, testImg.naturalHeight, !!lm && !comparing); return; }
+  if (testImg) { if (landmarker && !seen) { try { const r = landmarker.detectForVideo(testImg, performance.now()); seen = pick(r); } catch (e) {} } lm = seen; draw(testImg, testImg.naturalWidth, testImg.naturalHeight, !!lm && !comparing); return; }
   if (busy || video.readyState < 2) return;
   if (landmarker && video.currentTime !== lastT) {
     lastT = video.currentTime;
-    try { const r = landmarker.detectForVideo(video, performance.now()); seen = r.faceLandmarks && r.faceLandmarks[0] || null; } catch (e) { seen = null; }
+    try { const r = landmarker.detectForVideo(video, performance.now()); seen = pick(r); } catch (e) { seen = null; seenAll = []; }
   }
   lm = seen;
   $('face').style.display = seen ? 'block' : 'none';
@@ -355,34 +371,46 @@ function draw(src, sw, sh, face){
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, vidTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   let inTex = vidTex;
-  if (face && proActive()) { runPro(); inTex = preTex; }   // PRO 단계: 새 항목이 하나라도 켜졌을 때만 실행
-  // 얼굴형 변형 목록 만들기 (얼굴 폭 fw 기준이라 멀리 있든 가까이 있든 같은 비율)
-  const ops = face ? shapeOps() : { tr: [], zm: [] };
-  window.__ops = ops;
-  const trA = new Float32Array(NT*4), trR = new Float32Array(NT), zmA = new Float32Array(12);
-  ops.tr.slice(0, NT).forEach((o, i) => { trA.set([o[0], o[1], o[2], o[3]], i*4); trR[i] = o[4]; });
-  ops.zm.slice(0, 3).forEach((z, i) => zmA.set(z, i*4));
-  // 변형으로 움직인 위치에 맞춰 피부 마스크도 같이 옮긴다
-  const fwd = (x, y) => { for (const [cx, cy, mx, my, r] of ops.tr) { const w = Math.max(0, 1 - ((x-cx)**2 + (y-cy)**2)/(r*r)); x += w*w*mx; y += w*w*my; } return [x, y]; };
-  drawMask(face ? lm.map(q => { const [x, y] = fwd(q.x*W, q.y*H); return { x: x/W, y: y/H }; }) : null);
+  // 화면에 있는 얼굴마다 따로 보정한다 (큰 얼굴부터 최대 3명). PRO 단계는 새 항목이나 자동 맞춤이 켜졌을 때만 실행
+  if (!seenAll.length) tracksPrev = [];
+  const faces = [];
+  if (face) { const pro = proActive();
+    for (const t of trackFaces(seenAll.length ? seenAll : [lm])) { lm = t.lm; if (pro) { const o = inTex === preTex ? [pre2FB, pre2Tex] : [preFB, preTex]; runPro(t, inTex, o[0]); inTex = o[1]; } faces.push(lm); }
+    lm = faces[0]; }
   const fw = lm ? Math.hypot(P(234)[0]-P(454)[0], P(234)[1]-P(454)[1]) : W*.3;
 
-  // 1단계 → 프레임버퍼
+  // 1단계 → 프레임버퍼 (얼굴마다 한 번씩. 얼굴이 없으면 그대로 한 번)
+  const maskL = [], u = warpP.u; let wTex = inTex;
   gl.viewport(0, 0, W, H);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
   gl.useProgram(warpP.p);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, inTex);
-
-  const u = warpP.u;
   gl.uniform1i(u.img, 0); gl.uniform2f(u.res, W, H);
-  gl.uniform4fv(u.tr, trA); gl.uniform1fv(u.trR, trR); gl.uniform4fv(u.zm, zmA);
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  (faces.length ? faces : [null]).forEach((f, i) => {
+    if (f) lm = f;
+    // 얼굴형 변형 목록 만들기 (얼굴 폭 fw 기준이라 멀리 있든 가까이 있든 같은 비율)
+    const ops = f ? shapeOps() : { tr: [], zm: [] };
+    if (!i) window.__ops = ops;
+    const trA = new Float32Array(NT*4), trR = new Float32Array(NT), zmA = new Float32Array(12);
+    ops.tr.slice(0, NT).forEach((o, i) => { trA.set([o[0], o[1], o[2], o[3]], i*4); trR[i] = o[4]; });
+    ops.zm.slice(0, 3).forEach((z, i) => zmA.set(z, i*4));
+    // 변형으로 움직인 위치에 맞춰 피부 마스크도 같이 옮긴다
+    const fwd = (x, y) => { for (const [cx, cy, mx, my, r] of ops.tr) { const w = Math.max(0, 1 - ((x-cx)**2 + (y-cy)**2)/(r*r)); x += w*w*mx; y += w*w*my; } return [x, y]; };
+    if (f) maskL.push(f.map(q => { const [x, y] = fwd(q.x*W, q.y*H); return { x: x/W, y: y/H }; }));
+    const o = wTex === fbTex ? [fb2, fb2Tex] : [fb, fbTex];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, o[0]);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wTex);
+    gl.uniform1f(u.flip, i ? 1 : 0);
+    gl.uniform4fv(u.tr, trA); gl.uniform1fv(u.trR, trR); gl.uniform4fv(u.zm, zmA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    wTex = o[1];
+  });
+  if (faces.length) lm = faces[0];
+  drawMask(maskL.length ? maskL : null);
 
   // 2단계 → 화면
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   gl.useProgram(lookP.p);
   const k = lookP.u;
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fbTex); gl.uniform1i(k.img, 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, wTex); gl.uniform1i(k.img, 0);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, maskTex);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, mc); gl.uniform1i(k.mask, 1);
   gl.uniform2f(k.res, W, H); gl.uniform1f(k.rad, Math.max(1.5, fw/90));
@@ -401,13 +429,16 @@ function draw(src, sw, sh, face){
 // 원리: 각 항목은 '얼굴 기준 좌표에서 정의한 영역 안에서만' 움직이는 변위 함수다. 영역 밖은 정확히 0이라 눈을 고쳐도 광대는 움직이지 않는다.
 //       변위는 얼굴을 덮는 격자(64x80)의 꼭짓점에서 계산하고, 격자를 그대로 그려서 영상에 반영한다 (Flutter 에서는 Canvas.drawVertices 로 같은 방식).
 const TEST = new URLSearchParams(location.search).get('img'); let testImg = null;
+const TESTV = new URLSearchParams(location.search).get('vid');
+async function loadTestV(){ video.crossOrigin = 'anonymous'; video.loop = true; video.src = TESTV; await video.play(); out.classList.remove('mirror'); window.__video = video; }
 async function loadTest(){ testImg = new Image(); testImg.crossOrigin = 'anonymous'; testImg.src = TEST; await testImg.decode(); out.classList.remove('mirror'); }
-let quadBuf, preP, preTex, preFB, pm1Tex, pm2Tex, gPos, gTex, gIdx, gBuf, gTBuf, gIBuf;
-const GX = 64, GY = 80; let proSm = null;
+let quadBuf, preP, preTex, preFB, pre2Tex, pre2FB, fb2Tex, fb2, pm1Tex, pm2Tex, gPos, gTex, gIdx, gBuf, gTBuf, gIBuf;
+const GX = 64, GY = 80, YAW0 = 48, YAW1 = 68;
 const pc1 = document.createElement('canvas'), px1 = pc1.getContext('2d'), pc2 = document.createElement('canvas'), px2 = pc2.getContext('2d');
 const PKEYS = PRO.map(p => p[0]);
-const pa = k => comparing ? 0 : vals[k]/100;
-function proActive(){ if (comparing) return false; for (const k of PKEYS) if (vals[k]) return true; return false; }
+const PMIN = {}; for (const p of PRO) PMIN[p[0]] = p[3] ? -100 : 0;
+const pa = k => { if (comparing) return 0; let x = vals[k]; if (curAuto && curAuto[k]) x = Math.max(PMIN[k], Math.min(100, x + curAuto[k])); return x/100; };   // 슬라이더 값 + (자동 맞춤이 켜졌으면) 그 얼굴의 자동 값
+function proActive(){ if (comparing) return false; if (autoOn) return true; for (const k of PKEYS) if (vals[k]) return true; return false; }
 const bump = q => q >= 1 ? 0 : (1-q*q)*(1-q*q);                                              // 가운데 1, 가장자리 0 (부드러운 종 모양)
 const sst = (a, b, x) => { let t = (x-a)/(b-a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3-2*t); };
 const plat = q => 1 - sst(.5, 1, q);                                                         // 안쪽 절반은 1(모양 유지), 바깥 절반에서 0으로
@@ -438,12 +469,14 @@ function proGeo(L){
 const SL = [10,109,67,103,54,21,162,127,234,93,132,58,172,136,150,149,176,148,152], SR = [10,338,297,332,284,251,389,356,454,323,361,288,397,365,379,378,400,377,152];   // 얼굴 윤곽선: 이마 위 → 턱끝 (왼쪽, 오른쪽)
 function proField(G){
   const { g, fw, ex, ey, O, U, V, fl, vT, eyes, brows, N, B, T, nx, ny, nl, nw, mxv, my, mw, Mc, lh, chin, add } = G, F = [];
-  const on = (k, f) => { const a = pa(k); if (a) f(a); };
+  const on = (k, f) => { const a = pa(k); if (a) f(a); }, onK = on;
+  // 고개를 돌렸을 때: 멀어지는 쪽(화면에서 좁아진 쪽)은 그 비율만큼 약하게, 코의 좌우 대칭 항목은 각도에 따라 약하게
+  const sideK = p => Math.max(.3, Math.min(1, 2*Math.abs(U(p))/fw/.85)), kn = 1 - .7*sst(18, 42, G.yaw || 0), hm = Math.max(eyes[0].h, eyes[1].h);
   const mv = (D, k, d) => { D[0] += k*d[0]; D[1] += k*d[1]; };
   // 타원 영역: 중심 c, 축 o / n, 가로 반경 rx, n 방향 반경 ryP, 반대 방향 반경 ryN. 타원 밖은 0.
   const ell = (c, o, n, rx, ryP, ryN, wf, fn) => F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lx = dx*o[0]+dy*o[1], ly = dx*n[0]+dy*n[1]; const q = Math.hypot(lx/rx, ly/(ly > 0 ? ryP : ryN)); if (q >= 1) return; fn(wf(q), lx, ly, dx, dy, D); });
   // ---- 눈 (눈마다 따로. 아래쪽 반경을 1.35h 로 제한해서 광대에 닿지 않는다)
-  for (const e of eyes) { const h = e.h, o = e.o, up = e.n, R = [1.9*h, 1.25*h, 1.35*h], R2 = [2.2*h, 1.3*h, 1.4*h];
+  for (const e of eyes) { const h = e.h, o = e.o, up = e.n, R = [1.9*h, 1.25*h, 1.35*h], R2 = [2.2*h, 1.3*h, 1.4*h], ke = sst(.3, .55, h/hm), on = (k, f) => onK(k, a => f(a*ke));
     on('eSize', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.1*dx; D[1] += w*a*.1*dy; }));
     on('eW', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.1*lx, o)));
     on('eH', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.13*ly, up)));
@@ -461,8 +494,8 @@ function proField(G){
   }
   // ---- 코 (n 축 = 코 아래 방향)
   on('nSize', a => ell(add(N, ny, .68*nl), nx, ny, .95*nw, .45*nl, .62*nl, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.09*dx; D[1] += w*a*.09*dy; }));
-  on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.11*lx, nx)));
-  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.14*lx, nx)));
+  on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*kn*.11*lx, nx)));
+  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.14*lx, nx)));
   on('nLen', a => ell(add(N, ny, .8*nl), nx, ny, .85*nw, .36*nl, .6*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.045*nl, ny)));
   on('nTip', a => ell(T, nx, ny, .5*nw, .28*nl, .28*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*nl, ny)));
   on('rEN', a => ell(add(N, ny, .6*nl), nx, ny, .95*nw, .62*nl, .55*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.02*fl, ny)));
@@ -475,14 +508,14 @@ function proField(G){
   on('mCorner', a => { for (const c of [G.ML, G.MR]) ell(c, mxv, my, .32*mw, .32*mw, .32*mw, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*mw, my)); });
   on('rPhil', a => ell(Mc, mxv, my, .8*mw, lh*.5+.25*mw, G.len(G.sub(Mc, B))*.95, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.014*fl, my)));
   // ---- 윤곽선 당기기: 윤곽선에서 거리 R 안의 점만, 윤곽선 위치별 세기(prof 19개)만큼 얼굴 중심선 쪽으로 이동
-  const cpull = (prof, amt, R, down) => { for (const S of [SL, SR]) { const pts = S.map(g); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const cpull = (prof, amt, R, down) => { for (const S of [SL, SR]) { const pts = S.map(g), sk = sideK(pts[8]); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
     F.push((x, y, D) => { if (x < x0-R || x > x1+R || y < y0-R || y > y1+R) return; let bd = 1e18, bt = 0, bx = 0, by = 0;
       for (let i = 0; i < 18; i++) { const p = pts[i], q = pts[i+1], sx = q[0]-p[0], sy = q[1]-p[1]; let t = ((x-p[0])*sx+(y-p[1])*sy)/(sx*sx+sy*sy || 1); t = t < 0 ? 0 : t > 1 ? 1 : t;
         const cx = p[0]+sx*t, cy = p[1]+sy*t, d = (x-cx)*(x-cx)+(y-cy)*(y-cy); if (d < bd) { bd = d; bt = i+t; bx = cx; by = cy; } }
       const d = Math.sqrt(bd); if (d >= R) return; const i0 = Math.min(17, Math.floor(bt)), pv = prof[i0]+(prof[i0+1]-prof[i0])*(bt-i0); if (!pv) return;
       const u = (bx-O[0])*ex[0]+(by-O[1])*ex[1], sg = u < 0 ? 1 : -1; const ix = sg*ex[0]+ey[0]*down, iy = sg*ex[1]+ey[1]*down, l = Math.hypot(ix, iy) || 1;
-      const w = bump(d/R)*pv*amt*sst(0, .1*fw, Math.abs(u)); D[0] += w*ix/l; D[1] += w*iy/l; }); } };
+      const w = bump(d/R)*pv*amt*sk*sst(0, .1*fw, Math.abs(u)); D[0] += w*ix/l; D[1] += w*iy/l; }); } };
   on('fSlim', a => cpull([0,0,0,0,0,0,0,0,.2,.7,1,1,1,.9,.7,.45,.25,.1,0], a*.036*fw, .26*fw, 0));
   on('fCheek', a => cpull([0,0,0,0,0,0,.2,.8,1,.85,.4,.1,0,0,0,0,0,0,0], a*.024*fw, .15*fw, 0));
   on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.02*fw, .13*fw, 0));
@@ -502,7 +535,7 @@ function proField(G){
   on('jDbl', a => { ell(add(chin, ey, .16*fl), ex, ey, .3*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)); F[F.length-1].free = true; });
   on('fSmall', a => { const c = add(O, ey, .42*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lu = dx*ex[0]+dy*ex[1], lv = dx*ey[0]+dy*ey[1];
     const w = 1-sst(1, 1.7, Math.hypot(lu/(.5*fw), lv/(lv < 0 ? ryU : ryD))); if (w) { D[0] -= a*.045*w*dx; D[1] -= a*.045*w*dy; } }); });
-  on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*.018*fw*sg, ex)); } });
+  on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*sideK(g(j))*.018*fw*sg, ex)); } });
   return F;
 }
 
@@ -578,7 +611,7 @@ vec3 mk(sampler2D m, vec2 q){ vec2 o=vec2(7.)/res*rad; return (texture2D(m,q).rg
   const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VSP)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, FSP)); gl.bindAttribLocation(p, 0, 'd'); gl.bindAttribLocation(p, 1, 't'); gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('PRO link: ' + gl.getProgramInfoLog(p));
   const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); for (let i = 0; i < n; i++) { const nm = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[nm] = gl.getUniformLocation(p, nm); }
-  preP = { p, u }; preTex = tex(); pm1Tex = tex(); pm2Tex = tex(); preFB = gl.createFramebuffer();
+  preP = { p, u }; preTex = tex(); pm1Tex = tex(); pm2Tex = tex(); preFB = gl.createFramebuffer(); pre2Tex = tex(); pre2FB = gl.createFramebuffer(); fb2Tex = tex(); fb2 = gl.createFramebuffer();
   // 격자: 꼭짓점 (GX+1)x(GY+1) + 화면 전체 사각형 4개(먼저 그려서 얼굴 밖은 원본 그대로)
   const nv = (GX+1)*(GY+1), id = [nv, nv+1, nv+2, nv+2, nv+1, nv+3];
   for (let j = 0; j < GY; j++) for (let i = 0; i < GX; i++) { const a = j*(GX+1)+i, b = a+1, c = a+GX+1; id.push(a, b, c, c, b, c+1); }
@@ -589,15 +622,47 @@ vec3 mk(sampler2D m, vec2 q){ vec2 o=vec2(7.)/res*rad; return (texture2D(m,q).rg
 }
 function sizePro(){
   gl.bindTexture(gl.TEXTURE_2D, preTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
-  gl.bindFramebuffer(gl.FRAMEBUFFER, preFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, preTex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, preFB); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, preTex, 0);
+  for (const [t, f] of [[pre2Tex, pre2FB], [fb2Tex, fb2]]) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, W, H, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   pc1.width = pc2.width = Math.round(W/4); pc1.height = pc2.height = Math.round(H/4);
 }
-function runPro(){
-  const L0 = lm.map(q => [q.x*W, q.y*H]);
-  // 얼굴 점 떨림 줄이기(PRO 단계 전용): 가만히 있으면 강하게 다듬고, 움직이면 바로 따라간다 → 얼굴 가장자리가 일렁이지 않는다
-  if (!proSm || proSm.length !== L0.length) proSm = L0; else { const fw0 = Math.hypot(L0[454][0]-L0[234][0], L0[454][1]-L0[234][1]) || 1; let mvd = 0; for (const i of [1, 152, 234, 454, 33, 263]) mvd += Math.hypot(L0[i][0]-proSm[i][0], L0[i][1]-proSm[i][1]);
-    const al = .18 + .82*sst(.004, .03, mvd/6/fw0); proSm = L0.map((p, i) => [proSm[i][0]+(p[0]-proSm[i][0])*al, proSm[i][1]+(p[1]-proSm[i][1])*al]); }
-  const L = proSm, G = proGeo(L), F = proField(G), D = [0, 0];
+// 자동 맞춤: 정면·입 다문 프레임 15장의 얼굴 비율을 평균해서 그 사람에게 맞는 값을 정한다 (한 번 정하면 고정 → 표정에 따라 출렁이지 않는다)
+const AUTO_N = 15;
+function faceMetrics(G, L){ const d = (i, j) => Math.hypot(L[i][0]-L[j][0], L[i][1]-L[j][1]), { fw, fl, V } = G;
+  return { fw, fl, eyeW: G.eyes[0].h + G.eyes[1].h, gap: d(133, 362), alar: d(129, 358), alarIn: d(64, 294), mw: G.mw, mid: V(L[2]) - V(L[9]), low: fl - V(L[2]), up: V(L[13]) - V(L[2]), lo2: fl - V(L[13]), jaw: d(172, 397), open: d(13, 14)/G.mw, yaw: G.yaw }; }
+function autoFit(t, G, L){
+  if (t.auto && t.n >= AUTO_N) return t.auto;
+  const m = faceMetrics(G, L);
+  if (m.yaw < 12 && m.open < .12) {
+    // 흔한 비율 범위(AUTO_T) 밖으로 벗어난 만큼만, 그중 절반만 고친다. 범위 안이면 건드리지 않는다.
+    const band = (v, b) => v < b[0] ? b[0] : v > b[1] ? b[1] : v, fit = (dev, per100) => Math.max(-35, Math.min(35, 100*AUTO_K*dev/per100)), r = band(m.up/m.lo2, AUTO_T.ul);
+    const a = { eGap: fit(m.eyeW/band(m.eyeW/m.gap, AUTO_T.eg) - m.gap, .036*m.fw), nWing: fit(band(m.alar/m.gap, AUTO_T.ag)*m.gap - m.alar, .11*m.alar), mW: fit(band(m.mw/m.alar, AUTO_T.ma)*m.alar - m.mw, .09*m.mw),
+      rLow: fit(band(m.low/m.mid, AUTO_T.lm)*m.mid - m.low, .024*m.fl), rPhil: fit((r*m.lo2 - m.up)/(1 + r), .014*m.fl) };
+    if (!t.acc) t.acc = {}; for (const k in a) t.acc[k] = (t.acc[k] || 0) + a[k]; t.n++;
+    t.auto = {}; for (const k in a) t.auto[k] = Math.round(t.acc[k]/t.n*Math.min(1, t.n/AUTO_N));
+    if (t.n === AUTO_N && t === tracksPrev[0]) { const ch = Object.keys(t.auto).filter(k => t.auto[k]).map(k => ITEMS.find(i => i.k === k).l + ' ' + (t.auto[k] > 0 ? '+' : '') + t.auto[k]);
+      toast(ch.length ? '자동 맞춤: ' + ch.join(' · ') : '자동 맞춤: 비율이 이미 좋아서 그대로 뒀어요'); renderVal(); }
+  }
+  return t.auto;
+}
+// 기준 범위: 정면 얼굴 25명(스톡 사진)에서 잰 비율. 가로 비율은 가운데 50%, 세로 비율은 고개 숙임에 민감해서 가운데 80% 범위를 쓴다.
+const AUTO_K = .5, AUTO_T = { eg: [.775, .855], ag: [1.106, 1.232], ma: [1.159, 1.287], lm: [.685, 1.092], ul: [.457, .698] };   // eg 눈 가로/눈 사이, ag 콧볼/눈 사이, ma 입/콧볼, lm 하안부/중안부, ul 인중쪽/턱쪽
+function runPro(t, inT, outFB){
+  const L0 = lm.map(q => [q.x*W, q.y*H, (q.z || 0)*W]);
+  // 얼굴 점 떨림 줄이기(PRO 단계 전용, 얼굴마다 따로): 가만히 있으면 강하게 다듬고, 움직이면 바로 따라간다 → 얼굴 가장자리가 일렁이지 않는다
+  if (!t.sm || t.sm.length !== L0.length) t.sm = L0; else { const S0 = t.sm, fw0 = Math.hypot(L0[454][0]-L0[234][0], L0[454][1]-L0[234][1]) || 1; let mvd = 0; for (const i of [1, 152, 234, 454, 33, 263]) mvd += Math.hypot(L0[i][0]-S0[i][0], L0[i][1]-S0[i][1]);
+    const al = .18 + .82*sst(.004, .03, mvd/6/fw0); t.sm = L0.map((p, i) => [S0[i][0]+(p[0]-S0[i][0])*al, S0[i][1]+(p[1]-S0[i][1])*al, S0[i][2]+(p[2]-S0[i][2])*al]); }
+  const L = t.sm, G = proGeo(L);
+  // 고개를 좌우로 돌린 각도 (얼굴 양 끝 점의 깊이 차이로 계산, 도 단위)
+  G.yaw = Math.abs(Math.atan2(L[454][2]-L[234][2], Math.hypot(L[454][0]-L[234][0], L[454][1]-L[234][1])))*57.2958;
+  // 인식이 튀는 순간(가림·아주 빠른 움직임)에는 보정을 잠깐 풀고, 새로 잡힌 얼굴은 부드럽게 켠다 → 얼굴이 찌그러져 보이지 않는다
+  { const a = L0[33], b = L0[263], o = L0[168], l = Math.hypot(b[0]-a[0], b[1]-a[1]) || 1, c = (b[0]-a[0])/l, sn = (b[1]-a[1])/l, f0 = Math.hypot(L0[454][0]-L0[234][0], L0[454][1]-L0[234][1]) || 1, sg = [];
+    for (const i of [133, 362, 1, 2, 10, 132, 361, 61, 291]) { const dx = L0[i][0]-o[0], dy = L0[i][1]-o[1]; sg.push((dx*c+dy*sn)/f0, (dy*c-dx*sn)/f0); }
+    let dS = 0; if (t.sig) { for (let i = 0; i < sg.length; i++) dS += Math.abs(sg[i]-t.sig[i]); dS /= sg.length; } t.sig = sg;
+    const tg = 1 - sst(.03, .06, dS); t.conf += (tg - t.conf)*(tg < t.conf ? .6 : .14); t.jump = dS; }
+  curAuto = autoOn ? autoFit(t, G, L) : null;
+  const F = proField(G), D = [0, 0];
   // 얼굴 안쪽만 움직이게 하는 가중치: 얼굴 윤곽선 안은 1, 윤곽선 밖으로 얼굴 폭의 12% 지점에서 0 → 배경은 움직이지 않는다
   const ov = OVAL.map(i => L[i]), mg = .12*G.fw; let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (const p of ov) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); }
   const faceW = (x, y) => { if (x < bx0-mg || x > bx1+mg || y < by0-mg || y > by1+mg) return 0; let d = 1e18, ins = false, a = ov[ov.length-1];
@@ -605,23 +670,23 @@ function runPro(){
       if ((b[1] > y) !== (a[1] > y) && x < (a[0]-b[0])*(y-b[1])/(a[1]-b[1])+b[0]) ins = !ins; a = b; }
     return ins ? 1 : 1 - sst(0, mg, Math.sqrt(d)); };
   // 격자 범위: 얼굴 중심 기준 가로 ±1.15 얼굴폭, 세로 ±1.6 얼굴길이. 가장자리 12% 에서 변위를 0으로 줄여 바깥 원본과 이음매 없이 잇는다.
-  const dl = Math.hypot(L[1][0]-L[234][0], L[1][1]-L[234][1]), dr = Math.hypot(L[1][0]-L[454][0], L[1][1]-L[454][1]), yk = 1 - .8*sst(.5, 1.1, Math.abs(Math.log((dl || 1)/(dr || 1))));
+  const yk = t.conf*(1 - sst(YAW0, YAW1, G.yaw));   // 옆얼굴에 가까워지면(얼굴 점을 믿기 어려운 각도) 서서히 끈다
   const cx = G.O[0]+G.ey[0]*.42*G.fl, cy = G.O[1]+G.ey[1]*.42*G.fl, hx = 1.15*G.fw, hy = 1.6*G.fl;
   const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) if (!f.free) f(x, y, D); const fk = faceW(x, y); D[0] *= fk; D[1] *= fk; for (const f of F) if (f.free) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); const m = Math.hypot(D[0], D[1]), lim = .055*G.fw, s2 = m > 1e-6 ? w*yk*lim*Math.tanh(m/lim)/m : 0; D[0] *= s2; D[1] *= s2; };   // 합친 이동량을 얼굴 폭의 5.5% 안으로 부드럽게 제한 + 고개를 많이 돌리면 약하게
   let n = 0;
   if (F.length) for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { const x = cx+(i/GX*2-1)*hx, y = cy+(j/GY*2-1)*hy; at(x, y); gTex[n] = x; gTex[n+1] = y; gPos[n] = x+D[0]; gPos[n+1] = y+D[1]; }
   else for (let j = 0; j <= GY; j++) for (let i = 0; i <= GX; i++, n += 2) { gTex[n] = gPos[n] = cx+(i/GX*2-1)*hx; gTex[n+1] = gPos[n+1] = cy+(j/GY*2-1)*hy; }
   for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H]]) { gTex[n] = gPos[n] = x; gTex[n+1] = gPos[n+1] = y; n += 2; }
-  window.__probe = (x, y) => { at(x, y); return [D[0], D[1]]; }; window.__G = G;
+  window.__probe = (x, y) => { at(x, y); return [D[0], D[1]]; }; window.__G = G; window.__L = L;
   proMasks(G, L);
   // 뒤 단계(기존 보정)가 쓰는 얼굴 점도 같은 변위로 옮겨 준다
   if (F.length) lm = L0.map(p => { at(p[0], p[1]); return { x: (p[0]+D[0])/W, y: (p[1]+D[1])/H }; });
   window.__moved = lm;
   const u = preP.u, e = G.eyes, flat = ids => { const a = new Float32Array(ids.length*2); ids.forEach((i, k) => { a[k*2] = L[i][0]; a[k*2+1] = L[i][1]; }); return a; };
-  gl.bindFramebuffer(gl.FRAMEBUFFER, preFB); gl.viewport(0, 0, W, H); gl.useProgram(preP.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, outFB); gl.viewport(0, 0, W, H); gl.useProgram(preP.p);
   gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, pm1Tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pc1); gl.uniform1i(u.m1, 2);
   gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, pm2Tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, pc2); gl.uniform1i(u.m2, 3);
-  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, vidTex); gl.uniform1i(u.img, 0);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, inT); gl.uniform1i(u.img, 0);
   gl.uniform2f(u.res, W, H); gl.uniform1f(u.rad, Math.max(1.5, G.fw/90));
   gl.uniform2fv(u.eA, flat(EYE_A)); gl.uniform2fv(u.eB, flat(EYE_B)); gl.uniform2fv(u.lp, flat(LIPS_I));
   gl.uniform4fv(u.eC, new Float32Array([e[0].c[0], e[0].c[1], e[0].h*2.4, e[0].h, e[1].c[0], e[1].c[1], e[1].h*2.4, e[1].h]));
@@ -638,14 +703,15 @@ function runPro(){
   gl.disableVertexAttribArray(1); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
 }
 // 검증용: 항목 하나를 최대로 올렸을 때 부위별 최대 이동량 (얼굴 폭 대비 %). 눈 항목의 cheek 값이 0 이면 광대가 전혀 안 움직인다는 뜻.
-window.__iso = () => { if (!seen) return 'no face'; const L = seen.map(q => [q.x*W, q.y*H]), G = proGeo(L), keep = Object.assign({}, vals), res = {};
+window.__iso = () => { if (!seen) return 'no face'; curAuto = null; const L = seen.map(q => [q.x*W, q.y*H]), G = proGeo(L), keep = Object.assign({}, vals), res = {};
   const grp = { eye: EYE_A.concat(EYE_B), brow: BROW_A.concat(BROW_B), nose: [1, 2, 64, 294, 6], mouth: LIPS_O, cheek: [116, 123, 345, 352, 50, 280, 205, 425], jaw: [152, 172, 397, 136, 365, 58, 288] };
   for (const k of PKEYS) { for (const kk of PKEYS) vals[kk] = 0; vals[k] = 100; const F = proField(G); if (!F.length) continue; const row = {};
     for (const nm in grp) { let m = 0; for (const i of grp[nm]) { const D = [0, 0]; for (const f of F) f(L[i][0], L[i][1], D); m = Math.max(m, Math.hypot(D[0], D[1])); } row[nm] = +(m/G.fw*100).toFixed(2); } res[k] = row; }
   Object.assign(vals, keep); return res; };
 window.__set = o => { for (const k in o) vals[k] = o[k]; selectTab(cat); };
-window.__state = () => ({ face: !!seen, W, H, pro: proActive(), model: !!landmarker });
-if (TEST) setTimeout(() => $('go').click(), 0);
+window.__state = () => ({ face: !!seen, n: seenAll.length, W, H, pro: proActive(), model: !!landmarker, auto: autoOn, tracks: tracksPrev.map(t => ({ conf: +t.conf.toFixed(2), n: t.n, auto: t.auto, jump: t.jump })) });
+window.__metrics = () => window.__G && faceMetrics(window.__G, window.__L);
+if (TEST || TESTV) setTimeout(() => $('go').click(), 0);
 
 // ---------------------------------------------------------------- 촬영
 let shotBlob = null;
