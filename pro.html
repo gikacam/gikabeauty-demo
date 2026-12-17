@@ -49,7 +49,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 #shot p{margin:0;color:#ccc;font-size:13px;text-align:center}
 #shot .btns{display:flex;gap:10px}
 #shot button{border:0;border-radius:22px;padding:13px 22px;font:600 15px/1 inherit}
-#save{background:var(--y);color:#000}#close{background:#333;color:#fff}
+#save{background:var(--y);color:#000}#close,#mflip{background:#333;color:#fff}
 #toast{position:fixed;left:50%;top:40%;transform:translateX(-50%);background:rgba(0,0,0,.75);padding:9px 16px;border-radius:18px;font-size:14px;opacity:0;transition:opacity .3s;pointer-events:none;z-index:20}
 #lic{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;align-items:center;justify-content:center;z-index:15;padding:24px}
 #lic div{background:#222;border-radius:14px;padding:20px;max-width:320px;font-size:13px;color:#ddd}
@@ -88,7 +88,7 @@ html,body{margin:0;height:100%;background:#000;color:#fff;font:15px/1.4 -apple-s
 <div id="shot">
   <img id="shotImg" alt="찍은 사진">
   <p>사진을 길게 누르면 '사진 앱에 저장'할 수 있어요</p>
-  <div class="btns"><button id="save">저장 / 공유</button><button id="close">닫기</button></div>
+  <div class="btns"><button id="save">저장 / 공유</button><button id="mflip">좌우 반전</button><button id="close">닫기</button></div>
 </div>
 <div id="lic"><div><b>오픈소스 라이선스</b>MediaPipe Face Landmarker<br>Copyright Google LLC<br>Apache License 2.0<br><br>보정 셰이더는 GikaCam 데모용으로 새로 작성했어요.</div></div>
 <div id="toast"></div>
@@ -124,10 +124,11 @@ const PRO = [
   ['mSize','입 크기','입술',1],['mThick','입술 두께','입술',1],['mW','입 너비','입술',1],['mCorner','입꼬리','입술',1],['mY','입 위치','입술',1],['mTeeth','치아 미백','입술',0],
   ['bThick','눈썹 두께','눈썹',1],['bY','눈썹 높이','눈썹',1],['bAng','눈썹 각도','눈썹',1],['bGap','눈썹 간격','눈썹',1],
   ['jLen','턱 길이','턱',1],['jW','턱 너비','턱',1],['jLine','턱선','턱',0],['jV','V라인','턱',0],['jDbl','이중턱','턱',0],
+  ['mPersp','거울 원근','거울',0],
   ['rUp','상안부','비율',1],['rMid','중안부','비율',1],['rLow','하안부','비율',1],['rPhil','인중','비율',1],['rEN','눈-코 거리','비율',1],
 ];
-for (const [k, l, c, bi] of PRO) ITEMS.push({ k, l, c, f: 2, n: 0, d: 0, min: bi ? -100 : 0, pro: 1 });
-const CATS = ['기본','피부','얼굴','눈','코','입술','눈썹','턱','비율','색감'];
+for (const [k, l, c, bi] of PRO) ITEMS.push({ k, l, c, f: 2, n: 0, d: k === 'mPersp' ? 60 : 0, min: bi ? -100 : 0, pro: 1 });   // 거울 원근만 처음부터 켜 둔다
+const CATS = ['기본','거울','피부','얼굴','눈','코','입술','눈썹','턱','비율','색감'];
 const $ = id => document.getElementById(id);
 const store = { get(k){ try { return localStorage.getItem('gk_'+k); } catch(e){ return null; } },
                 set(k,v){ try { localStorage.setItem('gk_'+k, v); } catch(e){} } };
@@ -475,6 +476,7 @@ function proField(G){
   const mv = (D, k, d) => { D[0] += k*d[0]; D[1] += k*d[1]; };
   // 타원 영역: 중심 c, 축 o / n, 가로 반경 rx, n 방향 반경 ryP, 반대 방향 반경 ryN. 타원 밖은 0.
   const ell = (c, o, n, rx, ryP, ryN, wf, fn) => F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lx = dx*o[0]+dy*o[1], ly = dx*n[0]+dy*n[1]; const q = Math.hypot(lx/rx, ly/(ly > 0 ? ryP : ryN)); if (q >= 1) return; fn(wf(q), lx, ly, dx, dy, D); });
+  on('mPersp', a => { if (!G.L) return; const f = mirrorField(G, G.L, a); if (f) { F.push(f); window.__mir = f; } });
   // ---- 눈 (눈마다 따로. 아래쪽 반경을 1.35h 로 제한해서 광대에 닿지 않는다)
   for (const e of eyes) { const h = e.h, o = e.o, up = e.n, R = [1.9*h, 1.25*h, 1.35*h], R2 = [2.2*h, 1.3*h, 1.4*h], ke = sst(.3, .55, h/hm), on = (k, f) => onK(k, a => f(a*ke));
     on('eSize', a => ell(e.c, o, up, R[0], R[1], R[2], plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.1*dx; D[1] += w*a*.1*dy; }));
@@ -627,6 +629,21 @@ function sizePro(){
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   pc1.width = pc2.width = Math.round(W/4); pc1.height = pc2.height = Math.round(H/4);
 }
+// 거울 원근: 팔 길이에서 찍으면 카메라에 가까운 코·입은 커지고 얼굴 옆은 줄어든다(원근 왜곡). 거울로 볼 때의 거리(약 1m)에서 본 모습으로 되돌린다.
+// 얼굴 점의 깊이 z 로 각 위치가 카메라에 얼마나 가까운지 알아내고, 가까운 만큼 얼굴 중심 쪽으로 줄인다. (Flutter: CAM_FOV 대신 기기의 실제 화각을 넣으면 더 정확하다)
+const CAM_FOV = 68, FACE_CM = 14, MIR_CM = 100, MIR_BACK = .3;   // 긴 변 화각(도), 얼굴 폭(cm), 거울로 볼 때 거리(cm), 얼굴 옆(뒤쪽)이 넓어지는 정도
+function mirrorField(G, L, s){
+  const fw = G.fw, cm = FACE_CM/fw, d1 = Math.max(20, Math.max(W, H)/(2*Math.tan(CAM_FOV*Math.PI/360))*cm); if (d1 >= MIR_CM) return null;
+  const de = 1/(1/d1 + s*(1/MIR_CM - 1/d1)), n = Math.min(L.length, 468), X = new Float32Array(n), Y = new Float32Array(n), Z = new Float32Array(n), r = .13*fw, r2 = r*r;
+  let zr = 0; for (const i of [33, 133, 362, 263, 61, 291]) zr += L[i][2]/6;                    // 기준 깊이 = 눈·입꼬리 평면 (여기는 크기가 그대로)
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; for (let i = 0; i < n; i++) { const p = L[i]; X[i] = p[0]; Y[i] = p[1]; Z[i] = (p[2]-zr)*cm; if (p[0] < x0) x0 = p[0]; if (p[0] > x1) x1 = p[0]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  const cx = G.O[0]+G.ey[0]*.3*G.fl, cy = G.O[1]+G.ey[1]*.3*G.fl;
+  const depth = (x, y) => { if (x < x0-r || x > x1+r || y < y0-r || y > y1+r) return null; let ws = 0, zs = 0;
+    for (let i = 0; i < n; i++) { const dx = x-X[i]; if (dx > r || dx < -r) continue; const dy = y-Y[i], q = dx*dx+dy*dy; if (q >= r2) continue; let k = 1-q/r2; k *= k; ws += k; zs += k*Z[i]; }
+    return ws < 1e-4 ? null : zs/ws; };
+  const f = (x, y, D) => { let z = depth(x, y); if (z === null) return; if (z > 0) z *= MIR_BACK; const k = (1+z/d1)/(1+z/de) - 1; D[0] += k*(x-cx); D[1] += k*(y-cy); };
+  f.d1 = d1; f.depth = depth; return f;
+}
 // 자동 맞춤: 정면·입 다문 프레임 15장의 얼굴 비율을 평균해서 그 사람에게 맞는 값을 정한다 (한 번 정하면 고정 → 표정에 따라 출렁이지 않는다)
 const AUTO_N = 15;
 function faceMetrics(G, L){ const d = (i, j) => Math.hypot(L[i][0]-L[j][0], L[i][1]-L[j][1]), { fw, fl, V } = G;
@@ -661,7 +678,11 @@ function runPro(t, inT, outFB){
     for (const i of [133, 362, 1, 2, 10, 132, 361, 61, 291]) { const dx = L0[i][0]-o[0], dy = L0[i][1]-o[1]; sg.push((dx*c+dy*sn)/f0, (dy*c-dx*sn)/f0); }
     let dS = 0; if (t.sig) { for (let i = 0; i < sg.length; i++) dS += Math.abs(sg[i]-t.sig[i]); dS /= sg.length; } t.sig = sg;
     const tg = 1 - sst(.03, .06, dS); t.conf += (tg - t.conf)*(tg < t.conf ? .6 : .14); t.jump = dS; }
-  curAuto = autoOn ? autoFit(t, G, L) : null;
+  G.L = L; window.__mir = null;
+  // 자동 맞춤은 거울 원근을 적용한 뒤의 비율로 잰다 (가까이서 찍혀 커진 코를 두 번 줄이지 않게)
+  if (autoOn && !(t.auto && t.n >= AUTO_N)) { let Gm = G, Lm = L; const mf = pa('mPersp') ? mirrorField(G, L, pa('mPersp')) : null;
+    if (mf) { const D2 = [0, 0]; Lm = L.map(p => { D2[0] = D2[1] = 0; mf(p[0], p[1], D2); return [p[0]+D2[0], p[1]+D2[1], p[2]]; }); Gm = proGeo(Lm); Gm.yaw = G.yaw; }
+    curAuto = autoFit(t, Gm, Lm); } else curAuto = autoOn ? t.auto : null;
   const F = proField(G), D = [0, 0];
   // 얼굴 안쪽만 움직이게 하는 가중치: 얼굴 윤곽선 안은 1, 윤곽선 밖으로 얼굴 폭의 12% 지점에서 0 → 배경은 움직이지 않는다
   const ov = OVAL.map(i => L[i]), mg = .12*G.fw; let bx0 = 1e9, bx1 = -1e9, by0 = 1e9, by1 = -1e9; for (const p of ov) { bx0 = Math.min(bx0, p[0]); bx1 = Math.max(bx1, p[0]); by0 = Math.min(by0, p[1]); by1 = Math.max(by1, p[1]); }
@@ -724,9 +745,15 @@ function showShot(b){
 $('shut').onclick = () => {
   if (!W) return;
   $('flash').style.opacity = .8; setTimeout(() => $('flash').style.opacity = 0, 30);
-  out.toBlob(showShot, 'image/jpeg', .95);
+  grab();
 };
 $('close').onclick = () => { $('shot').style.display = 'none'; };
+// 거울처럼 저장: 앞 카메라는 화면에 보이던 방향(거울 방향) 그대로 저장한다. 기본 카메라는 좌우를 뒤집어 저장해서 낯설어 보인다.
+let mirSave = store.get('msave') !== '0', snap = null;
+function grab(){ snap = document.createElement('canvas'); snap.width = W; snap.height = H; snap.getContext('2d').drawImage(out, 0, 0); snap.front = out.classList.contains('mirror'); renderShot(); }
+function renderShot(){ if (!snap) return; if (!(snap.front && mirSave)) { snap.toBlob(showShot, 'image/jpeg', .95); return; }
+  const c = document.createElement('canvas'); c.width = snap.width; c.height = snap.height; const x = c.getContext('2d'); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(snap, 0, 0); c.toBlob(showShot, 'image/jpeg', .95); }
+$('mflip').onclick = () => { if (!snap) return; if (snap.front) { mirSave = !mirSave; store.set('msave', mirSave ? '1' : '0'); } else snap.front = mirSave = true; renderShot(); toast(snap.front && mirSave ? '거울에서 보던 방향' : '남이 보는 방향'); };
 $('save').onclick = async () => {
   const name = 'GikaBeauty_' + new Date().toISOString().replace(/\D/g, '').slice(0, 14) + '.jpg';
   const file = new File([shotBlob], name, { type: 'image/jpeg' });
