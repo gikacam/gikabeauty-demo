@@ -617,7 +617,7 @@ vec3 mk(sampler2D m, vec2 q){ vec2 o=vec2(7.)/res*rad; return (texture2D(m,q).rg
   c+=M2.r*glow*.1*(1.-c)*smoothstep(.12,.45,luma(c));
   if((brg+nhi)>0.){ vec2 ax=nz.zw-nz.xy; float ln=length(ax); vec2 ny=ax/ln, nx=vec2(-ny.y,ny.x), r=s-nz.xy; float y=dot(r,ny)/ln, x=dot(r,nx)/nw;
     float al=smoothstep(.02,.2,y)*(1.-smoothstep(.72,1.,y)), hi=exp(-x*x/.012), sh=exp(-(abs(x)-.3)*(abs(x)-.3)/.012);
-    c+=(brg*.035+nhi*.06)*hi*al*M.r*(1.-c); c*=1.-nhi*.06*sh*al*M.r; }
+    c+=(brg*.16+nhi*.06)*hi*al*M.r*(1.-c)*smoothstep(.15,.4,luma(c)); c*=1.-(brg*.14+nhi*.06)*sh*al*M.r; }
 ` + eyeFx(0, 'sa') + eyeFx(1, 'sb') + `  if(teeth>0. && distance(s,lC.xy)<lC.z){ float sl=sdL(s); if(sl<fe){ float L3=luma(c), sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
     c=mix(c, mix(vec3(L3),c,.55)*1.05+.02, smoothstep(fe,-fe,sl)*smoothstep(.3,.55,L3)*(1.-smoothstep(.2,.45,sat))*teeth*.6); } }
   gl_FragColor=vec4(clamp(c,0.,1.),1.);
