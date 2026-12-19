@@ -437,7 +437,8 @@ const GX = 64, GY = 80, YAW0 = 48, YAW1 = 68;
 const pc1 = document.createElement('canvas'), px1 = pc1.getContext('2d'), pc2 = document.createElement('canvas'), px2 = pc2.getContext('2d');
 const PKEYS = PRO.map(p => p[0]);
 const PMIN = {}; for (const p of PRO) PMIN[p[0]] = p[3] ? -100 : 0;
-const pa = k => { if (comparing) return 0; let x = vals[k]; if (curAuto && curAuto[k]) x = Math.max(PMIN[k], Math.min(100, x + curAuto[k])); return x/100; };   // 슬라이더 값 + (자동 맞춤이 켜졌으면) 그 얼굴의 자동 값
+const PRO_GAIN = .5;   // 슬라이더 100 = 예전 50. 끝까지 올려도 과하지 않게 전체 세기를 절반으로
+const pa = k => { if (comparing) return 0; let x = vals[k]*PRO_GAIN; if (curAuto && curAuto[k]) x = Math.max(PMIN[k], Math.min(100, x + curAuto[k])); return x/100; };   // 슬라이더 값 + (자동 맞춤이 켜졌으면) 그 얼굴의 자동 값
 function proActive(){ if (comparing) return false; if (autoOn) return true; for (const k of PKEYS) if (vals[k]) return true; return false; }
 const bump = q => q >= 1 ? 0 : (1-q*q)*(1-q*q);                                              // 가운데 1, 가장자리 0 (부드러운 종 모양)
 const sst = (a, b, x) => { let t = (x-a)/(b-a); t = t < 0 ? 0 : t > 1 ? 1 : t; return t*t*(3-2*t); };
