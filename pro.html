@@ -507,7 +507,6 @@ function proField(G){
   on('mW', a => ell(Mc, mxv, my, .85*mw, mry, mry, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.09*lx, mxv)));
   on('mY', a => ell(Mc, mxv, my, .85*mw, mry*1.1, mry*1.1, plat, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.014*fl, my)));
   on('mCorner', a => { for (const c of [G.ML, G.MR]) ell(c, mxv, my, .32*mw, .32*mw, .32*mw, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*mw, my)); });
-  on('rPhil', a => ell(Mc, mxv, my, .8*mw, lh*.5+.25*mw, G.len(G.sub(Mc, B))*.95, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.014*fl, my)));
   // ---- 윤곽선 당기기: 윤곽선에서 거리 R 안의 점만, 윤곽선 위치별 세기(prof 19개)만큼 얼굴 중심선 쪽으로 이동
   const cpull = (prof, amt, R, down) => { for (const S of [SL, SR]) { const pts = S.map(g), sk = sideK(pts[8]); let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
     for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
@@ -528,12 +527,16 @@ function proField(G){
   const winH = u => 1 - sst(.62*fw, .95*fw, Math.abs(u)), below = v => 1 - sst(fl, 1.5*fl, v);
   const vf = fn => F.push((x, y, D) => { const dx = x-O[0], dy = y-O[1], k = fn(dx*ex[0]+dy*ex[1], dx*ey[0]+dy*ey[1]); if (k) { D[0] += ey[0]*k; D[1] += ey[1]*k; } });
   const vB = Math.min(V(g(105)), V(g(334))), vNb = V(B), vE = Math.max(V(g(145)), V(g(374)));
-  on('fLen', a => vf((u, v) => a*.026*fl*sst(.15*fl, .95*fl, v)*below(v)*winH(u)));
+  // 세로 비율 항목은 메이투 '비율' 탭을 같은 얼굴에서 재서 움직이는 구간과 모양을 맞췄다 (슬라이더 100 = 메이투 50). 공통점: 턱끝과 윤곽선은 거의 제자리, 안쪽 이목구비만 위아래로 움직인다.
+  const vLip = V(g(17)), vM = V(Mc), vU0 = V(g(0)), wide = (u, a0, a1) => 1 - sst(a0*fw, a1*fw, Math.abs(u));
+  on('fLen', a => vf((u, v) => a*.028*fw*sst(vE, vM, v)*(1-.92*sst(vLip, vLip+.75*(fl-vLip), v))*below(v)*wide(u, .36, .54)));   // 얼굴 길이: 눈 아래~입까지 점점 크게 움직이고 턱에서 다시 0
   on('jLen', a => vf((u, v) => a*.0105*fl*sst(.7*fl, fl, v)*(1-sst(fl, 1.45*fl, v))*(1-sst(.3*fw, .6*fw, Math.abs(u)))));
   on('rUp', a => vf((u, v) => { const t = (v-vB)/(vT-vB); return -a*.028*fl*(t <= 0 ? 0 : t <= 1 ? sst(0, 1, t) : 1-sst(1, 1.9, t))*winH(u); }));
-  const vLip = V(g(17));
-  on('rMid', a => vf((u, v) => a*.034*fl*sst(vE+.03*fl, vNb, v)*(1-sst(vLip+.02*fl, .97*fl, v))*(1-sst(.22*fw, .4*fw, Math.abs(u)))));   // 중안부: 코·입만 위아래로 움직이고 턱끝과 윤곽선은 제자리 (코 길이가 줄고 입이 올라간다)
-  on('rLow', a => vf((u, v) => a*.024*fl*sst(vNb, fl, v)*below(v)*winH(u)));
+  on('rMid', a => vf((u, v) => a*.022*fw*sst(vE+.02*fl, vNb, v)*(1-.85*sst(vLip, fl, v))*below(v)*wide(u, .32, .52)));   // 중안부: 코·입만 위아래로 움직이고 턱끝과 윤곽선은 제자리 (코 길이가 줄고 입이 올라간다)
+  on('rPhil', a => vf((u, v) => a*.029*fw*sst(vNb, vU0, v)*(1-.92*sst(vLip, vLip+.7*(fl-vLip), v))*below(v)*wide(u, .34, .52)));   // 인중: 코 밑에서 시작해 입 전체가 움직이고 턱에서 0
+  on('rLow', a => F.push((x, y, D) => { const dx = x-O[0], dy = y-O[1], u = dx*ex[0]+dy*ex[1], v = dx*ey[0]+dy*ey[1], au = Math.abs(u), dn = 1-sst(.8*fl, 1.06*fl, v);   // 하안부: 턱 양옆이 위아래·안팎으로 가장 많이, 가운데는 덜, 턱끝은 거의 제자리
+    const ky = a*fw*(.013+.017*sst(.1*fw, .38*fw, au))*sst(.25*fl, .72*fl, v)*dn, kx = a*fw*.014*(u < 0 ? -1 : 1)*sst(.15*fw, .38*fw, au)*sst(.1*fl, .7*fl, v)*dn, wl = wide(u, .5, .7);
+    D[0] += wl*(kx*ex[0]+ky*ey[0]); D[1] += wl*(kx*ex[1]+ky*ey[1]); }));
   on('jDbl', a => { ell(add(chin, ey, .16*fl), ex, ey, .3*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)); F[F.length-1].free = true; });
   on('fSmall', a => { const c = add(O, ey, .3*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], px = x-O[0], py = y-O[1], lu = px*ex[0]+py*ex[1], lv = px*ey[0]+py*ey[1], q = lv-.42*fl;
     const w = (1-sst(1, 1.7, Math.hypot(lu/(.5*fw), q/(q < 0 ? ryU : ryD))))*(.2+.8*sst(-.05*fl, .5*fl, lv)); if (w) { D[0] -= a*.06*w*dx; D[1] -= a*.06*w*dy; } }); });   // 작은 얼굴: 눈 위쪽은 거의 그대로 두고, 아래로 갈수록 턱·볼이 코 쪽으로 모인다
