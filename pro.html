@@ -516,7 +516,7 @@ function proField(G){
       const d = Math.sqrt(bd); if (d >= R) return; const i0 = Math.min(17, Math.floor(bt)), pv = prof[i0]+(prof[i0+1]-prof[i0])*(bt-i0); if (!pv) return;
       const u = (bx-O[0])*ex[0]+(by-O[1])*ex[1], sg = u < 0 ? 1 : -1; const ix = sg*ex[0]+ey[0]*down, iy = sg*ex[1]+ey[1]*down, l = Math.hypot(ix, iy) || 1;
       const w = bump(d/R)*pv*amt*sk*sst(0, .1*fw, Math.abs(u)); D[0] += w*ix/l; D[1] += w*iy/l; }); } };
-  on('fSlim', a => cpull([0,0,0,0,0,0,0,0,.2,.7,1,1,1,.9,.7,.45,.25,.1,0], a*.036*fw, .26*fw, 0));
+  on('fSlim', a => cpull([0,0,0,.15,.4,.6,.75,.9,1,1,1,1,.95,.85,.65,.4,.2,.05,0], a*.036*fw, .26*fw, 0));   // 관자놀이부터 턱까지 옆선 전체가 함께 좁아진다 (아래쪽만 좁아지면 얼굴형이 바뀌어 보인다)
   on('fCheek', a => cpull([0,0,0,0,0,0,.2,.8,1,.85,.4,.1,0,0,0,0,0,0,0], a*.024*fw, .15*fw, 0));
   on('fTemple', a => cpull([0,0,.15,.55,1,1,.8,.35,.1,0,0,0,0,0,0,0,0,0,0], -a*.02*fw, .13*fw, 0));
   on('fFore', a => cpull([.3,.7,1,1,.6,.25,0,0,0,0,0,0,0,0,0,0,0,0,0], -a*.018*fw, .2*fw, 0));
@@ -530,11 +530,12 @@ function proField(G){
   on('fLen', a => vf((u, v) => a*.026*fl*sst(.15*fl, .95*fl, v)*below(v)*winH(u)));
   on('jLen', a => vf((u, v) => a*.024*fl*sst(.7*fl, fl, v)*(1-sst(fl, 1.45*fl, v))*(1-sst(.3*fw, .6*fw, Math.abs(u)))));
   on('rUp', a => vf((u, v) => { const t = (v-vB)/(vT-vB); return -a*.028*fl*(t <= 0 ? 0 : t <= 1 ? sst(0, 1, t) : 1-sst(1, 1.9, t))*winH(u); }));
-  on('rMid', a => vf((u, v) => a*.024*fl*sst(vE+.03*fl, vNb, v)*below(v)*winH(u)));
+  const vLip = V(g(17));
+  on('rMid', a => vf((u, v) => a*.034*fl*sst(vE+.03*fl, vNb, v)*(1-sst(vLip+.02*fl, .97*fl, v))*(1-sst(.22*fw, .4*fw, Math.abs(u)))));   // 중안부: 코·입만 위아래로 움직이고 턱끝과 윤곽선은 제자리 (코 길이가 줄고 입이 올라간다)
   on('rLow', a => vf((u, v) => a*.024*fl*sst(vNb, fl, v)*below(v)*winH(u)));
   on('jDbl', a => { ell(add(chin, ey, .16*fl), ex, ey, .3*fw, .17*fl, .17*fl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*fl, ey)); F[F.length-1].free = true; });
-  on('fSmall', a => { const c = add(O, ey, .42*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], lu = dx*ex[0]+dy*ex[1], lv = dx*ey[0]+dy*ey[1];
-    const w = 1-sst(1, 1.7, Math.hypot(lu/(.5*fw), lv/(lv < 0 ? ryU : ryD))); if (w) { D[0] -= a*.045*w*dx; D[1] -= a*.045*w*dy; } }); });
+  on('fSmall', a => { const c = add(O, ey, .3*fl), ryU = .42*fl-vT, ryD = .58*fl; F.push((x, y, D) => { const dx = x-c[0], dy = y-c[1], px = x-O[0], py = y-O[1], lu = px*ex[0]+py*ex[1], lv = px*ey[0]+py*ey[1], q = lv-.42*fl;
+    const w = (1-sst(1, 1.7, Math.hypot(lu/(.5*fw), q/(q < 0 ? ryU : ryD))))*(.2+.8*sst(-.05*fl, .5*fl, lv)); if (w) { D[0] -= a*.06*w*dx; D[1] -= a*.06*w*dy; } }); });   // 작은 얼굴: 눈 위쪽은 거의 그대로 두고, 아래로 갈수록 턱·볼이 코 쪽으로 모인다
   on('fFat', a => { for (const [m, j] of [[61, 132], [291, 361]]) { const c = G.mid(g(m), g(j)), sg = U(c) < 0 ? 1 : -1; ell(c, ex, ey, .2*fw, .2*fw, .2*fw, bump, (w, lx, ly, dx, dy, D) => mv(D, w*a*sideK(g(j))*.018*fw*sg, ex)); } });
   return F;
 }
