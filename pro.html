@@ -505,7 +505,7 @@ function proField(G){
   // ---- 코 (n 축 = 코 아래 방향)
   on('nSize', a => ell(add(N, ny, .68*nl), nx, ny, .95*nw, .45*nl, .62*nl, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.09*dx; D[1] += w*a*.09*dy; }));
   on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*kn*.11*lx, nx)));
-  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.14*lx, nx)));
+  on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.34*lx, nx)));
   on('nDorsum', a => ell(add(N, ny, .62*nl), nx, ny, .5*nw, .26*nl, .26*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.27*lx, nx)));   // 콧등: 콧대 아래~코끝 위 구간의 폭 (+ 좁게, - 넓게). 메이투 '콧등'과 같은 자리, 슬라이더 100 = 메이투 50
   on('nLen', a => ell(add(N, ny, .8*nl), nx, ny, .85*nw, .36*nl, .6*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.045*nl, ny)));
   on('nTip', a => ell(T, nx, ny, .5*nw, .28*nl, .28*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*nl, ny)));
