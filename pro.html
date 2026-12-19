@@ -274,10 +274,13 @@ function drawMask(list){
 // ---------------------------------------------------------------- 카메라 + 얼굴 찾기
 const video = document.createElement('video'); video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
 let landmarker = null, stream = null, lastT = -1, lm = null, W = 0, H = 0;
+// 후면 전용: 멀리 있는 작은 얼굴은 얼굴 점 떨림이 얼굴 크기에 비해 커서 윤곽이 일렁인다 → 가만히 있을 때만 다듬고, 움직이면 바로 따라간다
+function rearSm(t){ const c = t.lm, p = t.rs; if (!p || p.length !== c.length) return t.rs = c; const fwN = Math.hypot((c[454].x-c[234].x)*W, (c[454].y-c[234].y)*H) || 1; let mv = 0; for (const i of [1, 152, 234, 454, 33, 263]) mv += Math.hypot((c[i].x-p[i].x)*W, (c[i].y-p[i].y)*H);
+  const al = .3 + .7*sst(.004, .03, mv/6/fwN); return t.rs = c.map((q, i) => ({ x: p[i].x+(q.x-p[i].x)*al, y: p[i].y+(q.y-p[i].y)*al, z: (p[i].z || 0)+((q.z || 0)-(p[i].z || 0))*al })); }
 
 async function startCam(){
   if (stream) stream.getTracks().forEach(t => t.stop());
-  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: 1280 }, height: { ideal: 720 } } });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: front ? 'user' : 'environment', width: { ideal: front ? 1280 : 1920 }, height: { ideal: front ? 720 : 1080 } } });   // 후면은 얼굴이 작게 찍히므로 더 높은 해상도로 받는다
   video.srcObject = stream; await video.play();
   out.classList.toggle('mirror', front);
 }
@@ -375,7 +378,7 @@ function draw(src, sw, sh, face){
   if (!seenAll.length) tracksPrev = [];
   const faces = [];
   if (face) { const pro = proActive();
-    for (const t of trackFaces(seenAll.length ? seenAll : [lm])) { lm = t.lm; if (pro) { const o = inTex === preTex ? [pre2FB, pre2Tex] : [preFB, preTex]; runPro(t, inTex, o[0]); inTex = o[1]; } faces.push(lm); }
+    for (const t of trackFaces(seenAll.length ? seenAll : [lm])) { if (!front) t.lm = rearSm(t); lm = t.lm; if (pro) { const o = inTex === preTex ? [pre2FB, pre2Tex] : [preFB, preTex]; runPro(t, inTex, o[0]); inTex = o[1]; } faces.push(lm); }
     lm = faces[0]; }
   const fw = lm ? Math.hypot(P(234)[0]-P(454)[0], P(234)[1]-P(454)[1]) : W*.3;
 
