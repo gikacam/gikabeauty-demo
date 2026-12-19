@@ -224,7 +224,7 @@ void main(){
     vec3 bl = acc/wsum; c = mix(c0, bl, smo*m.r*.8); c += (c0-bl)*.12*smo*m.r;
   }
   if (white > 0.) { vec3 b = log(c*2.+1.)/log(3.); float L0 = luma(c); b = mix(vec3(luma(b)), b, 1.08); c = mix(c, b, white*(wbg + (1.-wbg)*m.r)*smoothstep(.04,.25,L0)); }
-  if (rear > 0.) { vec2 px = 1./res; vec3 nb = (at(uv+vec2(px.x,0.))+at(uv-vec2(px.x,0.))+at(uv+vec2(0.,px.y))+at(uv-vec2(0.,px.y)))*.25; c += (c0-nb)*.45*rear*(1.-.7*m.r*smo); float L1 = clamp(luma(c), 0., 1.); c *= 1. - .42*rear*(1.-L1)*(1.-L1); }
+  if (rear > 0.) { vec2 px = 1./res; vec3 nb = (at(uv+vec2(px.x,0.))+at(uv-vec2(px.x,0.))+at(uv+vec2(0.,px.y))+at(uv-vec2(0.,px.y)))*.25; c += (c0-nb)*.45*rear*(1.-.7*m.r*smo); float L1 = clamp(luma(c), 0., 1.); c *= (1. - .6*rear*(1.-L1)*(1.-L1))*(1. + .04*rear*L1); }
   c *= pow(2., expo);
   c = (c-.5)*con + .5;
   c = mix(vec3(luma(c)), c, sat);
@@ -275,9 +275,11 @@ function drawMask(list){
 // ---------------------------------------------------------------- 카메라 + 얼굴 찾기
 const video = document.createElement('video'); video.playsInline = true; video.muted = true; video.setAttribute('playsinline', '');
 let landmarker = null, stream = null, lastT = -1, lm = null, W = 0, H = 0;
+// 후면 전용: 얼굴이 멀어서 작게 찍히면 얼굴 점이 부정확해져 얼굴형 변형이 일렁인다 → 얼굴 폭이 화면 짧은 변의 18%보다 작아지면 변형을 서서히 줄이고 7%에서 끈다 (피부·색 보정은 그대로)
+const farK = fw => front ? 1 : sst(.07, .18, fw/Math.min(W, H));
 // 후면 전용: 멀리 있는 작은 얼굴은 얼굴 점 떨림이 얼굴 크기에 비해 커서 윤곽이 일렁인다 → 가만히 있을 때만 다듬고, 움직이면 바로 따라간다
 function rearSm(t){ const c = t.lm, p = t.rs; if (!p || p.length !== c.length) return t.rs = c; const fwN = Math.hypot((c[454].x-c[234].x)*W, (c[454].y-c[234].y)*H) || 1; let mv = 0; for (const i of [1, 152, 234, 454, 33, 263]) mv += Math.hypot((c[i].x-p[i].x)*W, (c[i].y-p[i].y)*H);
-  const al = .3 + .7*sst(.004, .03, mv/6/fwN); return t.rs = c.map((q, i) => ({ x: p[i].x+(q.x-p[i].x)*al, y: p[i].y+(q.y-p[i].y)*al, z: (p[i].z || 0)+((q.z || 0)-(p[i].z || 0))*al })); }
+  const al = .2 + .8*sst(.004, .03, Math.max(0, mv/6 - 1.2)/fwN); return t.rs =   /* 1.2px 이하 흔들림은 떨림으로 보고 무시 */ c.map((q, i) => ({ x: p[i].x+(q.x-p[i].x)*al, y: p[i].y+(q.y-p[i].y)*al, z: (p[i].z || 0)+((q.z || 0)-(p[i].z || 0))*al })); }
 
 async function startCam(){
   if (stream) stream.getTracks().forEach(t => t.stop());
@@ -392,6 +394,7 @@ function draw(src, sw, sh, face){
     if (f) lm = f;
     // 얼굴형 변형 목록 만들기 (얼굴 폭 fw 기준이라 멀리 있든 가까이 있든 같은 비율)
     const ops = f ? shapeOps() : { tr: [], zm: [] };
+    if (f && !front) { const kf = farK(Math.hypot(P(234)[0]-P(454)[0], P(234)[1]-P(454)[1])); if (kf < 1) { for (const o of ops.tr) { o[2] *= kf; o[3] *= kf; } for (const z of ops.zm) z[3] *= kf; } }
     if (!i) window.__ops = ops;
     const trA = new Float32Array(NT*4), trR = new Float32Array(NT), zmA = new Float32Array(12);
     ops.tr.slice(0, NT).forEach((o, i) => { trA.set([o[0], o[1], o[2], o[3]], i*4); trR[i] = o[4]; });
@@ -681,7 +684,7 @@ function runPro(t, inT, outFB){
       if ((b[1] > y) !== (a[1] > y) && x < (a[0]-b[0])*(y-b[1])/(a[1]-b[1])+b[0]) ins = !ins; a = b; }
     return ins ? 1 : 1 - sst(0, mg, Math.sqrt(d)); };
   // 격자 범위: 얼굴 중심 기준 가로 ±1.15 얼굴폭, 세로 ±1.6 얼굴길이. 가장자리 12% 에서 변위를 0으로 줄여 바깥 원본과 이음매 없이 잇는다.
-  const yk = t.conf*(1 - sst(YAW0, YAW1, G.yaw));   // 옆얼굴에 가까워지면(얼굴 점을 믿기 어려운 각도) 서서히 끈다
+  const yk = t.conf*(1 - sst(YAW0, YAW1, G.yaw))*farK(G.fw);   // 옆얼굴에 가까워지면(얼굴 점을 믿기 어려운 각도) 서서히 끈다
   const cx = G.O[0]+G.ey[0]*.42*G.fl, cy = G.O[1]+G.ey[1]*.42*G.fl, hx = 1.15*G.fw, hy = 1.6*G.fl;
   const at = (x, y) => { D[0] = D[1] = 0; for (const f of F) if (!f.free) f(x, y, D); const fk = faceW(x, y); D[0] *= fk; D[1] *= fk; for (const f of F) if (f.free) f(x, y, D); const w = Math.min(sst(0, .12, 1-Math.abs(x-cx)/hx), sst(0, .12, 1-Math.abs(y-cy)/hy)); const m = Math.hypot(D[0], D[1]), lim = .055*G.fw, s2 = m > 1e-6 ? w*yk*lim*Math.tanh(m/lim)/m : 0; D[0] *= s2; D[1] *= s2; };   // 합친 이동량을 얼굴 폭의 5.5% 안으로 부드럽게 제한 + 고개를 많이 돌리면 약하게
   let n = 0;
