@@ -120,7 +120,7 @@ const PRO = [
   ['pBlem','잡티 제거','피부',0],['pDark','다크서클','피부',0],['pNaso','팔자주름','피부',0],['pGlow','광채','피부',0],['pOil','유분 제거','피부',0],
   ['fSlim','얼굴 갸름','얼굴',0],['fSmall','작은 얼굴','얼굴',0],['fLen','얼굴 길이','얼굴',1],['fCheek','광대','얼굴',0],['fTemple','관자놀이','얼굴',1],['fFore','이마','얼굴',1],['fFat','볼살','얼굴',0],
   ['eSize','눈 크기','눈',1],['eW','눈 가로','눈',1],['eH','눈 세로','눈',1],['eGap','눈 간격','눈',1],['eY','눈 높이','눈',1],['eTail','눈꼬리','눈',1],['eInner','앞트임','눈',0],['eAegyo','애교살','눈',0],['eIris','눈동자','눈',1],['eWhite','흰자 밝기','눈',0],
-  ['nSize','코 크기','코',1],['nWing','콧볼','코',1],['nBridge','콧대','코',0],['nLen','코 길이','코',1],['nTip','코끝','코',1],['nHigh','코 높이','코',0],
+  ['nSize','코 크기','코',1],['nWing','콧볼','코',1],['nBridge','콧대','코',0],['nDorsum','콧등','코',1],['nLen','코 길이','코',1],['nTip','코끝','코',1],['nHigh','코 높이','코',0],
   ['mSize','입 크기','입술',1],['mThick','입술 두께','입술',1],['mW','입 너비','입술',1],['mCorner','입꼬리','입술',1],['mY','입 위치','입술',1],['mTeeth','치아 미백','입술',0],
   ['bThick','눈썹 두께','눈썹',1],['bY','눈썹 높이','눈썹',1],['bAng','눈썹 각도','눈썹',1],['bGap','눈썹 간격','눈썹',1],
   ['jLen','턱 길이','턱',1],['jW','턱 너비','턱',1],['jLine','턱선','턱',0],['jV','V라인','턱',0],['jDbl','이중턱','턱',0],
@@ -506,6 +506,7 @@ function proField(G){
   on('nSize', a => ell(add(N, ny, .68*nl), nx, ny, .95*nw, .45*nl, .62*nl, plat, (w, lx, ly, dx, dy, D) => { D[0] += w*a*.09*dx; D[1] += w*a*.09*dy; }));
   on('nWing', a => ell(add(N, ny, .88*nl), nx, ny, .9*nw, .26*nl, .26*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*kn*.11*lx, nx)));
   on('nBridge', a => ell(add(N, ny, .4*nl), nx, ny, .4*nw, .42*nl, .42*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.14*lx, nx)));
+  on('nDorsum', a => ell(add(N, ny, .62*nl), nx, ny, .5*nw, .26*nl, .26*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*kn*.27*lx, nx)));   // 콧등: 콧대 아래~코끝 위 구간의 폭 (+ 좁게, - 넓게). 메이투 '콧등'과 같은 자리, 슬라이더 100 = 메이투 50
   on('nLen', a => ell(add(N, ny, .8*nl), nx, ny, .85*nw, .36*nl, .6*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.045*nl, ny)));
   on('nTip', a => ell(T, nx, ny, .5*nw, .28*nl, .28*nl, bump, (w, lx, ly, dx, dy, D) => mv(D, -w*a*.035*nl, ny)));
   on('rEN', a => ell(add(N, ny, .6*nl), nx, ny, .95*nw, .62*nl, .55*nl, plat, (w, lx, ly, dx, dy, D) => mv(D, w*a*.02*fl, ny)));
